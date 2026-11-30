@@ -1,5 +1,5 @@
 // The guide: the selected program on top (playing live when it is on now), and a two-hour grid of every channel.
-/* global Live, LivePlayer */
+/* global Api, Live, LivePlayer */
 (function () {
   const WINDOW_MIN = 120;
   const $ = (id) => document.getElementById(id);
@@ -20,8 +20,7 @@
   const now = () => Date.now() + state.skew;
 
   async function load() {
-    const response = await fetch('/api/channels', { cache: 'no-store' });
-    const data = await response.json();
+    const data = await Api.channels(location.hostname, fetch.bind(window));
     state.skew = data.now - Date.now();
     state.channels = data.channels;
     if (state.player) state.player.skew = state.skew;
@@ -78,7 +77,7 @@
     const rows = state.channels.filter((c) => state.filter === 'All' || c.genre === state.filter).map((channel) => {
       const row = el('div', 'row');
       const name = el('a', 'chan');
-      name.href = `/watch/${channel.id}`;
+      name.href = Api.watchUrl(channel.id);
       name.setAttribute('aria-label', `Watch ${channel.name}`);
       const logo = el('span', 'chan-logo');
       if (channel.logo) {
@@ -205,7 +204,7 @@
     const meta = $('selMeta');
     fill(meta, [el('span', '', `${fmt(airing.start)} – ${fmt(airing.end)}`)].concat((program.badges || []).map((b) => el('span', 'rating', b))));
     $('selBlurb').textContent = program.blurb || channel.blurb || '';
-    const watch = `/watch/${channel.id}`;
+    const watch = Api.watchUrl(channel.id);
     $('screen').href = watch;
     $('watchBtn').href = watch;
     $('watchLabel').textContent = live ? 'Watch now' : `Watch ${channel.name} now`;

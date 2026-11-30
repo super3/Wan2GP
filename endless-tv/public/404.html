@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SitBack</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script>
+  // GitHub Pages answers every unknown path with this page. An older channel link (/watch/<id>) goes to its watch page,
+  // anything else to the guide.
+  (function () {
+    var match = /^\/watch\/([^\/?#]+)\/?$/.exec(location.pathname);
+    location.replace(match ? '/watch?ch=' + match[1] + location.hash : '/');
+  })();
+</script>
+</head>
+<body style="background:#0E0E10;color:#FFFFFF;font-family:sans-serif">
+<p><a href="/" style="color:#FFFFFF">SitBack</a></p>
+</body>
+</html>

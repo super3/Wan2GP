@@ -27,6 +27,7 @@
     "testEnvironment": "node",
     "collectCoverageFrom": [
       "server/**/*.js",
+      "public/js/api.js",
       "public/js/live.js"
     ],
     "coverageThreshold": {

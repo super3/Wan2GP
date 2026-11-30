@@ -20,6 +20,11 @@ const CSP = [
   "frame-ancestors 'none'",
 ].join('; ');
 
+// sitback.tv is GitHub Pages: its pages read the channel list from here, cross-origin, so those origins (and a local copy
+// of the pages) may. The GPU boxes' upload scripts send no Origin and need no CORS; it never gates them.
+const PAGE_ORIGINS = new Set(['https://sitback.tv', 'https://www.sitback.tv']);
+const pageOrigin = (origin) => PAGE_ORIGINS.has(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin || '');
+
 const mediaUrl = (channel, file) => (file ? `/media/${channel.id}/${file}` : null);
 
 // A channel as the public pages see it.
@@ -89,6 +94,13 @@ function createApp({ store, token = '', maxUploadBytes = 300e6, persistent = fal
 
   app.use((req, res, next) => {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Content-Security-Policy': CSP });
+    next();
+  });
+
+  app.use('/api', (req, res, next) => {
+    res.vary('Origin');
+    const origin = req.get('Origin');
+    if ((req.method === 'GET' || req.method === 'HEAD') && pageOrigin(origin)) res.set('Access-Control-Allow-Origin', origin);
     next();
   });
 

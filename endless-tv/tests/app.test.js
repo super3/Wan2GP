@@ -50,6 +50,21 @@ describe('read API', () => {
     }
   });
 
+  test('the sitback.tv pages (GitHub Pages) and a local copy may read the API cross-origin; other sites and writes may not', async () => {
+    const { app } = await withChannel();
+    for (const origin of ['https://sitback.tv', 'https://www.sitback.tv', 'http://localhost:8080', 'http://127.0.0.1']) {
+      const res = await request(app).get('/api/channels').set('Origin', origin).expect(200);
+      expect(res.headers['access-control-allow-origin']).toBe(origin);
+      expect(res.headers.vary).toMatch(/Origin/);
+    }
+    for (const origin of ['https://evil.example', 'https://sitback.tv.evil.example', 'http://sitback.tv', 'null']) {
+      expect((await request(app).get('/api/channels').set('Origin', origin)).headers['access-control-allow-origin']).toBeUndefined();
+    }
+    expect((await request(app).get('/api/channels')).headers['access-control-allow-origin']).toBeUndefined();
+    const write = await request(app).put('/api/channels/laugh-track').set(auth).set('Origin', 'https://sitback.tv').send({ name: 'x' });
+    expect(write.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
   test('every response carries the security headers', async () => {
     const { app } = await setup();
     const res = await request(app).get('/api/channels');
@@ -217,7 +232,9 @@ describe('pages', () => {
     expect((await request(app).get('/').expect(200)).text).toContain('id="guide"');
     expect((await request(app).get('/watch/drift').expect(200)).text).toContain('id="watch"');
     await request(app).get('/watch/Bad_Id').expect(400);
+    expect((await request(app).get('/watch?ch=drift').expect(200)).text).toContain('id="watch"');
     await request(app).get('/js/live.js').expect(200).expect('Content-Type', /javascript/);
+    await request(app).get('/js/api.js').expect(200).expect('Content-Type', /javascript/);
     await request(app).get('/nothing-here').expect(404);
   });
 

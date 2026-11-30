@@ -1,5 +1,5 @@
-// The watch page: one channel full screen, live, with channel up/down. The channel id is the last part of the URL.
-/* global Live, LivePlayer */
+// The watch page: one channel full screen, live, with channel up/down. The channel is ?ch=<id> (or /watch/<id>).
+/* global Api, Live, LivePlayer */
 (function () {
   const $ = (id) => document.getElementById(id);
   const SOUND_ON = 'M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12';
@@ -34,7 +34,7 @@
   function tune(index) {
     if (!state.channels.length) return;
     state.index = (index + state.channels.length) % state.channels.length;
-    history.replaceState(null, '', `/watch/${channel().id}`);
+    history.replaceState(null, '', Api.watchUrl(channel().id));
     player.setChannel(channel());
     renderInfo(player.position);
   }
@@ -48,8 +48,7 @@
   }
 
   async function load() {
-    const response = await fetch('/api/channels', { cache: 'no-store' });
-    const data = await response.json();
+    const data = await Api.channels(location.hostname, fetch.bind(window));
     state.skew = data.now - Date.now();
     state.channels = data.channels;
     player.skew = state.skew;
@@ -58,7 +57,7 @@
   async function start() {
     player = new LivePlayer($('player'), { muted: true, onClip: renderInfo });
     await load();
-    const wanted = decodeURIComponent(location.pathname.split('/').pop());
+    const wanted = Api.watchedId(location.search, location.pathname);
     const index = state.channels.findIndex((c) => c.id === wanted);
     tune(index < 0 ? 0 : index);
     setInterval(async () => {  // new clips
