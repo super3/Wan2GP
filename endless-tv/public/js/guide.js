@@ -1,5 +1,5 @@
 // The guide: the selected program on top (playing live when it is on now), and a two-hour grid of every channel.
-/* global Api, Live, LivePlayer */
+/* global Analytics, Api, Live, LivePlayer */
 (function () {
   const WINDOW_MIN = 120;
   const $ = (id) => document.getElementById(id);
@@ -54,6 +54,7 @@
       chip.type = 'button';
       chip.setAttribute('aria-pressed', String(state.filter === label));
       chip.addEventListener('click', () => {
+        Analytics.track('genre-filter', { genre: label });
         state.filter = label;
         renderFilters();
         renderGrid();
@@ -79,6 +80,7 @@
       const name = el('a', 'chan');
       name.href = Api.watchUrl(channel.id);
       name.setAttribute('aria-label', `Watch ${channel.name}`);
+      name.addEventListener('click', () => Analytics.track('guide-channel', { channel: channel.id }));
       const logo = el('span', 'chan-logo');
       if (channel.logo) {
         const img = el('img');
@@ -108,6 +110,8 @@
         sub.append(document.createTextNode(`${fmt(airing.start)} – ${fmt(airing.end)}`));
         cell.append(title, sub);
         cell.addEventListener('click', () => {
+          const when = isNow ? 'now' : airing.end <= now() ? 'earlier' : 'later';
+          Analytics.track('guide-show', { channel: channel.id, show: airing.program.title, when });
           state.selected = { channelId: channel.id, start: airing.start };
           renderHero();
           renderGrid();
@@ -192,6 +196,7 @@
     const sel = selection();
     if (!sel) return;
     const { channel, airing } = sel;
+    state.hero = { channel: channel.id, show: airing.program.title };  // what the Watch button and the video open
     const t = now();
     const live = airing.start <= t && t < airing.end;
     const program = airing.program;
@@ -249,8 +254,18 @@
   }
 
   state.player = new LivePlayer($('player'), { muted: true, onClip: renderNowPlaying });
-  $('mute').addEventListener('click', () => setMuted(!state.muted));
-  $('fs').addEventListener('click', toggleFullscreen);
+  $('mute').addEventListener('click', () => {
+    setMuted(!state.muted);
+    Analytics.track('sound', { page: 'guide', channel: state.hero && state.hero.channel, on: !state.muted });
+  });
+  $('fs').addEventListener('click', () => {
+    if (!fullscreenElement()) Analytics.track('fullscreen', { page: 'guide', channel: state.hero && state.hero.channel });
+    toggleFullscreen();
+  });
+  const watchNow = (from) => () => state.hero && Analytics.track('watch-now', { channel: state.hero.channel, show: state.hero.show, from });
+  $('watchBtn').addEventListener('click', watchNow('button'));
+  $('screen').addEventListener('click', watchNow('video'));
+  $('discord').addEventListener('click', () => Analytics.track('discord', { page: 'guide' }));
   document.addEventListener('fullscreenchange', renderFullscreen);
   document.addEventListener('webkitfullscreenchange', renderFullscreen);
   refresh();

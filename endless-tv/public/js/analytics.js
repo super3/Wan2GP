@@ -1,6 +1,27 @@
 // Umami analytics (cloud.umami.is). Its script is written for newer browsers (optional chaining needs Chromium 80), so an
 // older TV skips it instead of failing on it; String.prototype.replaceAll (Chromium 85, Firefox 77, Safari 13.1) marks a
 // browser new enough. Umami counts each page, and each channel change on the watch page (it follows replaceState).
+//
+// Analytics.track(name, data) reports a click or a milestone as an Umami event; it does nothing where Umami isn't loaded (an
+// older TV, an ad blocker). The events (`channel` is a channel id, `page` is guide or watch):
+//   guide-show      a show in the guide grid     channel, show, when (now / later / earlier)
+//   guide-channel   a channel's logo in the grid channel
+//   watch-now       the guide's Watch button or video   channel, show, from (button / video)
+//   genre-filter    a genre chip                 genre
+//   sound           sound on or off              page, channel, on
+//   fullscreen      full screen turned on        page, channel
+//   discord         Join our Discord             page
+//   channel-change  channel up / down            from, to, how (button / key)
+//   back-to-guide   the watch page's back arrow  channel
+//   watching        1, 5, 15, 30, 60 minutes watched on one channel (the page in view)   channel, minutes
+window.Analytics = {
+  track: function (name, data) {
+    try {
+      if (window.umami && typeof window.umami.track === 'function') window.umami.track(name, data);
+    } catch (error) {}  // analytics never gets in the way of watching
+  },
+};
+
 (function () {
   if (!String.prototype.replaceAll) return;
   var script = document.createElement('script');

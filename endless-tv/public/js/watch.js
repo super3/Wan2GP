@@ -1,5 +1,5 @@
 // The watch page: one channel full screen, live, with channel up/down. The channel is ?ch=<id> (or /watch/<id>).
-/* global Api, Live, LivePlayer */
+/* global Analytics, Api, Live, LivePlayer */
 (function () {
   const $ = (id) => document.getElementById(id);
   const SOUND_ON = 'M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12';
@@ -34,9 +34,32 @@
   function tune(index) {
     if (!state.channels.length) return;
     state.index = (index + state.channels.length) % state.channels.length;
+    if (channel().id !== watching.channel) watching = { channel: channel().id, seconds: 0 };
     history.replaceState(null, '', Api.watchUrl(channel().id));
     player.setChannel(channel());
     renderInfo(player.position);
+  }
+
+  // channel up / down by the viewer (a button or an arrow key)
+  function change(step, how) {
+    const from = channel() && channel().id;
+    tune(state.index + step);
+    Analytics.track('channel-change', { from, to: channel() && channel().id, how });
+  }
+
+  // Minutes watched on the channel tuned in, counted while the page is in view and the channel has something on.
+  const MILESTONES = [1, 5, 15, 30, 60];
+  const TICK_S = 15;
+  let watching = { channel: null, seconds: 0 };
+  setInterval(() => {
+    if (document.hidden || !player || !player.position || !watching.channel) return;
+    watching.seconds += TICK_S;
+    const minutes = watching.seconds / 60;
+    if (MILESTONES.indexOf(minutes) >= 0) Analytics.track('watching', { channel: watching.channel, minutes });
+  }, TICK_S * 1000);
+
+  function trackSound() {
+    Analytics.track('sound', { page: 'watch', channel: channel() && channel().id, on: !state.muted });
   }
 
   function setMuted(muted) {
@@ -74,24 +97,35 @@
     setInterval(() => renderInfo(player.position), 15000);
   }
 
-  $('unmute').addEventListener('click', () => setMuted(false));
-  $('mute').addEventListener('click', () => setMuted(!state.muted));
-  $('chUp').addEventListener('click', () => tune(state.index + 1));
-  $('chDown').addEventListener('click', () => tune(state.index - 1));
+  $('unmute').addEventListener('click', () => {
+    setMuted(false);
+    trackSound();
+  });
+  $('mute').addEventListener('click', () => {
+    setMuted(!state.muted);
+    trackSound();
+  });
+  $('chUp').addEventListener('click', () => change(1, 'button'));
+  $('chDown').addEventListener('click', () => change(-1, 'button'));
+  $('back').addEventListener('click', () => Analytics.track('back-to-guide', { channel: channel() && channel().id }));
   $('fullscreen').addEventListener('click', () => {  // older browsers have only the webkit-prefixed calls, without promises
     const box = $('watch');
     if (document.fullscreenElement || document.webkitFullscreenElement) {
       (document.exitFullscreen || document.webkitExitFullscreen).call(document);
       return;
     }
+    Analytics.track('fullscreen', { page: 'watch', channel: channel() && channel().id });
     const request = box.requestFullscreen || box.webkitRequestFullscreen;
     const result = request && request.call(box);
     if (result && result.catch) result.catch(() => {});
   });
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'ArrowUp') tune(state.index + 1);
-    else if (event.key === 'ArrowDown') tune(state.index - 1);
-    else if (event.key === 'm') setMuted(!state.muted);
+    if (event.key === 'ArrowUp') change(1, 'key');
+    else if (event.key === 'ArrowDown') change(-1, 'key');
+    else if (event.key === 'm') {
+      setMuted(!state.muted);
+      trackSound();
+    }
     else if (event.key === 'f') $('fullscreen').click();
   });
 
