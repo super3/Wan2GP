@@ -89,8 +89,8 @@ to sitback.tv. There is no sign-in yet: nobody has an account until people are l
 
 In Clerk's dashboard: the production instance's domain is sitback.tv, with the DNS records it lists added at the
 registrar (`clerk`, `accounts`, `clkmail` and the two `_domainkey` CNAMEs), and its **Access mode** is **Waitlist**.
-People on the waitlist are approved or invited from Clerk's **Waitlist** page. Nothing on the server reads accounts, so it
-needs no Clerk secret key; a feature that does will take it from `CLERK_SECRET_KEY` on Railway.
+People on the waitlist are approved or invited from Clerk's **Waitlist** page. With `CLERK_SECRET_KEY` set on Railway,
+`GET /api/waitlist` (upload token only) sums the waitlist up from Clerk's Backend API.
 
 Railway notes: a service with a volume restarts with a few seconds of downtime on each deploy, and can't have replicas.
 Volumes are 0.5 GB on the free plan, 5 GB on Hobby, 50 GB on Pro.
@@ -122,7 +122,7 @@ python3 tools/publish.py delete-clip laugh-track <clip id>
 
 ## API
 
-Reads are public; writes need `Authorization: Bearer <INGEST_TOKEN>`.
+Reads are public, except the waitlist; writes need `Authorization: Bearer <INGEST_TOKEN>`.
 
 | Method and path | What it does |
 |---|---|
@@ -134,6 +134,7 @@ Reads are public; writes need `Authorization: Bearer <INGEST_TOKEN>`.
 | `POST /api/channels/:id/clips` | the MP4 as the body; `?title=&seed=&sequence=&run=&generate_s=`; a long prompt URI-encoded in `X-Clip-Prompt` |
 | `DELETE /api/channels/:id`, `DELETE /api/channels/:id/clips/:clipId` | remove a channel (with its files) or a clip |
 | `POST /api/runs`, `GET /api/runs` | save the JSON results of a GPU run; the latest 50 |
+| `GET /api/waitlist` | the personal-channels waitlist (Clerk's), with the upload token only: `total`, `byStatus`, `last24h`, `last7d`, and the newest sign-ups (`?recent=` 0-100, 20 by default; 0 for the counts alone). Needs `CLERK_SECRET_KEY` (503 without it) |
 | `GET /media/:channel/:file` | the files; their names never repeat, so they are cached for good |
 
 Channel ids are lowercase letters, digits and dashes. Uploads land in `tmp/` on the volume, so moving them into place is
@@ -150,6 +151,7 @@ served sandboxed.
 | `MAX_UPLOAD_MB` | 300 | largest upload |
 | `KEEP_CLIPS` | 0 (all) | clips kept per channel; the oldest are deleted first |
 | `DISCORD_URL` | none (no button) | the invite the header's **Join our Discord** button opens; only an `https://` link is used |
+| `CLERK_SECRET_KEY` | none | Clerk's secret key, for `GET /api/waitlist` (a secret: set it in Railway, never in the repo) |
 | `PORT` | 3000 | set by Railway |
 
 ## Develop

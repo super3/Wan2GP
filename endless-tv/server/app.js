@@ -6,6 +6,7 @@ const express = require('express');
 const { Store, HttpError } = require('./store');
 const { receive, imageExtension } = require('./upload');
 const { looksLikeMp4, mp4Duration } = require('./mp4');
+const { waitlistSummary } = require('./clerk');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const CSP = [
@@ -85,7 +86,7 @@ function httpsUrl(value) {
   return typeof value === 'string' && /^https:\/\/[^\s"'<>]+$/.test(value) ? value : null;
 }
 
-function createApp({ store, token = '', maxUploadBytes = 300e6, persistent = false, discordUrl = '' }) {
+function createApp({ store, token = '', maxUploadBytes = 300e6, persistent = false, discordUrl = '', clerkSecretKey = '', fetcher = fetch }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', true);  // behind Railway's proxy
@@ -192,6 +193,15 @@ function createApp({ store, token = '', maxUploadBytes = 300e6, persistent = fal
   app.delete('/api/channels/:id/clips/:clipId', auth, async (req, res) => {
     await store.removeClip(channelParam(req), req.params.clipId);
     res.status(204).end();
+  });
+
+  // The personal-channels waitlist (Clerk's), for the owner: how many, by status, how many lately, and the newest sign-ups
+  // (`recent` of them, 0-100, 20 by default; 0 for the counts alone).
+  app.get('/api/waitlist', auth, async (req, res) => {
+    const asked = Math.floor(Number(req.query.recent));
+    const recent = Number.isFinite(asked) ? Math.min(100, Math.max(0, asked)) : 20;
+    res.set('Cache-Control', 'no-store');
+    res.json(await waitlistSummary({ secretKey: clerkSecretKey, fetcher, recent }));
   });
 
   app.post('/api/runs', auth, json, async (req, res) => {
