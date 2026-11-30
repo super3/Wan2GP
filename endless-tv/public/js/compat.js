@@ -25,6 +25,8 @@
   }
   window.addEventListener('error', function (event) {
     if (!event.message) return;  // a failed image or video load, not a script error
+    // another site's script (analytics, a browser extension): the browser hides its details ("Script error."), and it is not ours
+    if (event.message === 'Script error.' || (event.filename && event.filename.indexOf(location.origin + '/') !== 0)) return;
     var where = event.filename ? ' (' + event.filename.split('/').pop() + ':' + event.lineno + ')' : '';
     report(event.message + where);
   });

@@ -70,6 +70,8 @@ describe('read API', () => {
     const res = await request(app).get('/api/channels');
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect(res.headers['content-security-policy']).toContain("default-src 'self'");
+    expect(res.headers['content-security-policy']).toContain("script-src 'self' https://cloud.umami.is;");  // analytics
+    expect(res.headers['content-security-policy']).toContain("connect-src 'self' https://gateway.umami.is;");
     expect(res.headers['x-powered-by']).toBeUndefined();
   });
 

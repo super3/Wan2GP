@@ -10,11 +10,12 @@ const { looksLikeMp4, mp4Duration } = require('./mp4');
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const CSP = [
   "default-src 'self'",
+  "script-src 'self' https://cloud.umami.is",  // Umami analytics (public/js/analytics.js), which reports to gateway.umami.is
   "style-src 'self' https://fonts.googleapis.com",
   'font-src https://fonts.gstatic.com',
   "img-src 'self' data:",
   "media-src 'self'",
-  "connect-src 'self'",
+  "connect-src 'self' https://gateway.umami.is",
   "object-src 'none'",
   "base-uri 'none'",
   "frame-ancestors 'none'",
