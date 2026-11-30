@@ -10,14 +10,18 @@ ending on the anchor still, image encodes cached, steady VRAM preload, NVENC, ev
 3. Review of every clip:
    - background: everything but the anchor (the video wall, the skyline, the studio lights, the desk) should stay still. In
      16x16 blocks: `drift` = the largest mean change from the clip's first frame (a zoom, things floating across, the
-     background sliding), `flash` = the 99.9th percentile of frame-to-frame change (blinking, flashes);
+     background sliding), `flash` = the 99.9th percentile of frame-to-frame change (blinking, flashes), `spot` = the largest
+     change of any one block from the first frame (a small thing appearing or crossing: a boat on the river, a blob in the
+     sky), leaving out the desk in front of her, where her hands move;
    - speech: Whisper (small.en) transcribes the clip, and `wer` is its word error rate against the line, both normalised
      by Whisper's English normaliser.
-   badness = max(drift / DRIFT_MAX, flash / FLASH_MAX, wer / WER_MAX); a clip passes at badness <= 1.
+   badness = max(drift / DRIFT_MAX, flash / FLASH_MAX, spot / SPOT_MAX, wer / WER_MAX); a clip passes at badness <= 1.
 4. Retakes: the clips that fail are rendered again in a new session with another seed, up to RETRIES times; each clip keeps
    its best take.
 5. The chosen takes are copied to /root/report/news_NNN.mp4 (all at the end, so nothing is fetched twice), with
    results.json (every take's scores); the pod serves /root/report over HTTPS.
+
+ONLY (comma-separated clip names, e.g. news_005,news_013) renders just those clips of the segment, under their own names.
 
     python news_render_box.py --attention sage2 --profile 1 --verbose 1"""
 import json
@@ -40,6 +44,8 @@ IMAGE = os.path.join(NEWS, "live", "news_anchor_832x480.png")
 LINES = json.load(open(os.path.join(NEWS, os.environ.get("LINES", "2026-11-30/news_lines.json"))))
 RETRIES = int(os.environ.get("RETRIES", "2"))
 DRIFT_MAX, FLASH_MAX, WER_MAX = float(os.environ.get("DRIFT_MAX", "9")), float(os.environ.get("FLASH_MAX", "30")), float(os.environ.get("WER_MAX", "0.25"))
+SPOT_MAX = float(os.environ.get("SPOT_MAX", "40"))  # clean Nov 30 clips peak at 25-27 outside the desk; boats and blobs at 47-115
+ONLY = [name for name in os.environ.get("ONLY", "").split(",") if name]
 END_S = "5.17"
 ANCHORS = ("For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n"
            f"For the target video, at {END_S} seconds into the target video, <Picture 2> (from [Shot 1]) is fully referenced.\n")
@@ -47,10 +53,12 @@ KEEP = ("Continue directly from <Picture 1>, preserving the news anchor, her sho
         "over a cream blouse, the small pearl earrings, the papers on the anchor desk and the studio behind her with the city skyline "
         "on the video wall.")
 SOUND = "overall_soundscape: Quiet television studio room tone and her clear, close-miked voice.\nnon_diegetic_music: N/A"
-RESULTS = {"settings": {"drift_max": DRIFT_MAX, "flash_max": FLASH_MAX, "wer_max": WER_MAX, "retries": RETRIES}, "clips": {}, "sessions": []}
+RESULTS = {"settings": {"drift_max": DRIFT_MAX, "flash_max": FLASH_MAX, "spot_max": SPOT_MAX, "wer_max": WER_MAX, "retries": RETRIES, "only": ONLY}, "clips": {}, "sessions": []}
 W, H, B = 832, 480, 16
 MASK = np.ones((H // B, W // B), bool)
 MASK[64 // B:(420 + B - 1) // B, 240 // B:(600 + B - 1) // B] = False  # the anchor's box; the rest is background
+SPOT_MASK = MASK.copy()
+SPOT_MASK[420 // B:, 240 // B:(600 + B - 1) // B] = False  # and the desk in front of her, where her hands move
 
 
 def prompt(line):
@@ -80,10 +88,10 @@ def task(text, seed):
 def background(path):
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True).stdout
     f = np.frombuffer(raw, np.uint8).reshape(-1, H, W).astype(np.float32)
-    blocks = lambda a: a.reshape(H // B, B, W // B, B).mean(axis=(1, 3))[MASK]
-    step = np.stack([blocks(np.abs(f[t] - f[t - 1])) for t in range(1, len(f))])
-    drift = np.stack([blocks(np.abs(f[t] - f[0])) for t in range(len(f))])
-    return float(drift.mean(axis=1).max()), float(np.percentile(step, 99.9))
+    blocks = lambda a: a.reshape(H // B, B, W // B, B).mean(axis=(1, 3))
+    step = np.stack([blocks(np.abs(f[t] - f[t - 1]))[MASK] for t in range(1, len(f))])
+    change = np.stack([blocks(np.abs(f[t] - f[0])) for t in range(len(f))])
+    return float(change[:, MASK].mean(axis=1).max()), float(np.percentile(step, 99.9)), float(change[:, SPOT_MASK].max())
 
 
 class Speech:
@@ -114,10 +122,10 @@ class Speech:
 
 
 def review(path, line, speech):
-    drift, flash = background(path)
+    drift, flash, spot = background(path)
     wer, heard = speech.wer(path, line)
-    bad = max(drift / DRIFT_MAX, flash / FLASH_MAX, (wer or 0) / WER_MAX)
-    return {"drift": r3(drift), "flash": r3(flash), "wer": r3(wer), "heard": heard, "badness": r3(bad), "ok": bad <= 1}
+    bad = max(drift / DRIFT_MAX, flash / FLASH_MAX, spot / SPOT_MAX, (wer or 0) / WER_MAX)
+    return {"drift": r3(drift), "flash": r3(flash), "spot": r3(spot), "wer": r3(wer), "heard": heard, "badness": r3(bad), "ok": bad <= 1}
 
 
 def run_session(session, live, items, seed, take):
@@ -163,6 +171,8 @@ def main():
     RESULTS["install_problems"] = live.install(MiniMaxH3Pipeline)
     airing = LINES["opening"]["Today"] + LINES["body"] + LINES["signoff"]["Today"]
     items = [(f"news_{i:03d}", line) for i, line in enumerate(airing, 1)]
+    if ONLY:
+        items = [item for item in items if item[0] in ONLY]
     lines = dict(items)
     say("plan", {"clips": len(items), "date": LINES.get("date")})
 
