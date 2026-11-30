@@ -19,7 +19,7 @@ test('the publishable key names the Clerk Frontend API, clerk.sitback.tv, and it
   expect(Auth.frontendApi(undefined)).toBe('');
 });
 
-test('it uses atob in a browser', () => {
+test('it decodes with the browser\'s atob', () => {
   const sandbox = { atob: (s) => Buffer.from(s, 'base64').toString('binary') };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'auth.js'), 'utf8'), sandbox);
   expect(sandbox.Auth.frontendApi(Auth.KEY)).toBe('clerk.sitback.tv');

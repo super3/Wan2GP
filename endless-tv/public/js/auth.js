@@ -14,8 +14,7 @@
   // The Clerk Frontend API host a publishable key names ("pk_live_" + base64 of "clerk.sitback.tv$").
   function frontendApi(key) {
     const encoded = String(key || '').split('_')[2] || '';
-    const decoded = typeof atob === 'function' ? atob(encoded) : Buffer.from(encoded, 'base64').toString('binary');
-    return decoded.replace(/\$$/, '');
+    return atob(encoded).replace(/\$$/, '');  // atob: every browser, and Node 16+
   }
 
   // Whether sign-in works on a page on `hostname`: a production key only on its own domain, a development key anywhere.
