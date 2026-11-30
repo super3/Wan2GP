@@ -59,6 +59,7 @@ test('load() adds Clerk\'s script once, waits for it, and loads it', async () =>
   expect(added[0].attrs['data-clerk-publishable-key']).toBe(Auth.KEY);
   expect(added[0].async).toBe(true);
   expect(win.Clerk.load).toHaveBeenCalledTimes(1);
+  expect(win.Clerk.load).toHaveBeenCalledWith({ waitlistUrl: 'https://sitback.tv/my-channels' });
 });
 
 test('load() uses a Clerk script already on the page', async () => {

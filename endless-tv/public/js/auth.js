@@ -46,7 +46,7 @@
           if (Date.now() > until) throw new Error('Sign-in could not load. Please try again.');
           await new Promise((resolve) => setTimeout(resolve, 50));
         }
-        await win.Clerk.load();
+        await win.Clerk.load({ waitlistUrl: `${SITE}/my-channels` });  // the sign-in window's Join waitlist leads to our page
         return win.Clerk;
       })();
       loading.catch(() => { loading = null; });  // a later call tries again
