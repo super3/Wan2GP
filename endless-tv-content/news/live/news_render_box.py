@@ -87,14 +87,15 @@ def background(path):
 
 
 class Speech:
-    """Whisper small.en on the GPU, after the video model's session; None if it can't be set up."""
+    """Whisper small.en on the CPU (on the GPU it took the memory the video model's VRAM manager had counted on, and the next
+    session ran out of memory); None if it can't be set up."""
 
     def __init__(self):
         self.model = None
         try:
             import whisper
             from whisper.normalizers import EnglishTextNormalizer
-            self.model, self.norm = whisper.load_model("small.en"), EnglishTextNormalizer()
+            self.model, self.norm = whisper.load_model("small.en", device="cpu"), EnglishTextNormalizer()
         except Exception as error:  # noqa: BLE001 - the speech check is skipped, the background check still runs
             RESULTS["speech_error"] = repr(error)[:300]
             say("speech_unavailable", {"error": repr(error)[:300]})
@@ -102,7 +103,7 @@ class Speech:
     def wer(self, path, line):
         if self.model is None:
             return None, None
-        heard = self.model.transcribe(path, language="en", fp16=True, temperature=0.0)["text"].strip()
+        heard = self.model.transcribe(path, language="en", fp16=False, temperature=0.0)["text"].strip()
         ref, hyp = self.norm(line).split(), self.norm(heard).split()
         d = list(range(len(hyp) + 1))  # word-level edit distance
         for i, rw in enumerate(ref, 1):
@@ -189,21 +190,26 @@ def main():
     speech = Speech()
     save()
 
-    # 2.-4. the session, the review, the retakes
+    # 2.-4. the session, the review, the retakes; a failure in a retake keeps every take reviewed so far
     best, todo = {}, list(items)
-    for take in range(RETRIES + 1):
-        if not todo:
-            break
-        takes = run_session(session, live, todo, seed=42 + 1000 * take, take=take)
-        for name, path in takes.items():
-            score = review(path, lines[name], speech)
-            score.update(take=take, path=os.path.basename(path))
-            RESULTS["clips"].setdefault(name, {"line": lines[name], "takes": []})["takes"].append(score)
-            if name not in best or score["badness"] < best[name]["badness"]:
-                best[name] = score
-        todo = [(n, l) for n, l in items if n not in best or not best[n]["ok"]]
-        say("review", {"take": take, "failing": len(todo), "names": [n for n, _ in todo][:40]})
-        save()
+    try:
+        for take in range(RETRIES + 1):
+            if not todo:
+                break
+            takes = run_session(session, live, todo, seed=42 + 1000 * take, take=take)
+            for name, path in takes.items():
+                score = review(path, lines[name], speech)
+                score.update(take=take, path=os.path.basename(path))
+                RESULTS["clips"].setdefault(name, {"line": lines[name], "takes": []})["takes"].append(score)
+                if name not in best or score["badness"] < best[name]["badness"]:
+                    best[name] = score
+            todo = [(n, l) for n, l in items if n not in best or not best[n]["ok"]]
+            say("review", {"take": take, "failing": len(todo), "names": [n for n, _ in todo][:40]})
+            save()
+    except Exception as error:  # noqa: BLE001 - the takes reviewed so far are still delivered
+        traceback.print_exc()
+        RESULTS["retake_error"] = repr(error)[:400]
+        say("retake_error", {"error": repr(error)[:300]})
 
     # 5. the chosen takes
     for name, _ in items:
