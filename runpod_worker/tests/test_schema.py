@@ -187,7 +187,7 @@ def test_every_attachment_key_has_a_media_kind_and_is_forbidden_in_settings():
 
 
 def test_primary_settings_matches_models_settings_json():
-    """The baked 112-key allow-list vs. the file it was transcribed from."""
+    """The baked 120-key allow-list vs. the file it was transcribed from."""
     if not SETTINGS_JSON.is_file():  # pragma: no cover
         pytest.skip(f"{SETTINGS_JSON} not found")
     on_disk = S.read_primary_settings(REPO_ROOT)

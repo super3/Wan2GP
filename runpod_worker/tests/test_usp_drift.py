@@ -20,8 +20,9 @@ REPO = Path(__file__).resolve().parents[2]
 #: audio stream, H3-Image having none; upstream v20 f4cfc12: the video and audio patch projections
 #: write into the sequence by chunks of rows (_project_into), ported to usp._usp_forward; upstream v20.10 994642c8:
 #: pi-H3 DWD's head reads the last step's video rows and decodes after the final layer, ported; the extreme low-VRAM
-#: mode around the blocks (attention_kit.plan_extreme), left off under USP).
-MIRRORED_FORWARD_SHA256 = "6f0dd204375e8fc82707d37977772b57eb76ad5e7ad7297de675b5b325ff60ab"
+#: mode around the blocks (attention_kit.plan_extreme), left off under USP; upstream v20.21 4f8d5edd: Sol moved into
+#: shared attention (sol_attention.update(...) per forward, Sol refused for grouped masked denoising), ported).
+MIRRORED_FORWARD_SHA256 = "fe956eb6ee7a131a235ffd9ff35f697671d2d313adeea819225c6efcc5dd143b"
 
 
 def _forward_source() -> str:

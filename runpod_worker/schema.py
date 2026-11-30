@@ -296,7 +296,7 @@ FIRST_BLOCK_CACHE_THRESHOLDS: tuple[float, ...] = (0.06, 0.08, 0.10, 0.12, 0.14)
 # ``activated_loras``, ``frames_positions``, ``masking_strength``,
 # ``skip_steps_cache_type``, ``negative_prompt``, ``config`` and
 # ``overrides`` are all ABSENT from it. The real universe is
-# ``models/_settings.json`` (119 keys), merged in by ``clean_settings``
+# ``models/_settings.json`` (120 keys), merged in by ``clean_settings``
 # (``wgp.py:1747-1760``).
 #
 # The list is baked rather than read at import so this module does zero I/O and
@@ -400,6 +400,7 @@ _PRIMARY_SETTINGS_KEYS: tuple[str, ...] = (
     "sliding_window_overlap_noise",
     "sliding_window_size",
     "sliding_window_trim_first_frames",
+    "sol3_tau",  # upstream v20.21 (4f8d5edd)
     "spatial_postprocessing_parameters",
     "spatial_upsampling",
     "speakers_locations",

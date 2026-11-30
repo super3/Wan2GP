@@ -19,7 +19,7 @@ no ray. The method mirrors komikndr/raylight's ComfyUI port of this model:
   hooked: with split q/k/v projections (``qkv_splitting``, the default)
   through ``shared.attention_kit.qkv_attention``, which takes the Ulysses
   exchange as its ``attention_fn``; with the fused ``qkv_proj`` (the "Lower
-  RAM" config, GGUF) through ``MiniMaxH3SolAttention.__call__``;
+  RAM" config, GGUF) through transformer.py's ``pay_attention``;
 - after the block loop the shards are all-gathered, so the final layer and
   everything downstream is identical on every rank.
 
@@ -223,14 +223,14 @@ def _usp_heads_attention(qkv_list):
     return _heads_to_seq(output, bounds)
 
 
-def _usp_attention_call(self, qkv_list, use_sol):
-    """Class-level wrapper for MiniMaxH3SolAttention.__call__: the DiT blocks'
-    route to attention when their q/k/v come from the fused ``qkv_proj``."""
+def _usp_pay_attention(qkv_list, *args, **kwargs):
+    """Wrapper for transformer.py's ``pay_attention`` (its own name for
+    ``shared.attention.pay_attention``): the DiT blocks' route to attention when
+    their q/k/v come from the fused ``qkv_proj``. Its Sol arguments (``sol_tau``,
+    ``sol3_prefix_tokens``, upstream v20.21) need nothing here: Sol is refused
+    under USP before the blocks run (``_refuse_global_attention``)."""
     if not is_active() or _S.bounds is None:
-        return _ORIG_SOL_CALL(self, qkv_list, use_sol)
-    if use_sol:
-        raise RuntimeError("Sol sparse attention is global-sequence-based and unsupported "
-                           "under USP; run --attention sdpa or sage2.")
+        return _ORIG_PAY_ATTENTION(qkv_list, *args, **kwargs)
     return _usp_heads_attention(qkv_list)
 
 
@@ -238,7 +238,7 @@ def _usp_qkv_attention(x_list, q_proj, k_proj, v_proj, heads, head_dim, norm_rop
     """Wrapper for ``shared.attention_kit.qkv_attention``: the DiT blocks' route
     to attention when MMGP split ``qkv_proj`` into q/k/v (``qkv_splitting``, the
     MiniMax H3 default). That path projects, normalizes and rotates the shard's
-    rows itself and never reaches MiniMaxH3SolAttention.__call__, so without
+    rows itself and never reaches pay_attention, so without
     this hook each rank would attend over its own shard only -- plausible-looking
     garbage, not an error. Outside a USP block loop (the TokenRefiner, any other
     model) it is a passthrough."""
@@ -309,7 +309,10 @@ def _refuse_global_attention(model):
     """Sol and Veda plan their work over the global sequence / video grid inside
     the attention call. VSA plans in begin_forward (global layout, before the
     shard) and attends the full sequence after the exchange: supported."""
-    if model.sol_attention.enabled:
+    from mmgp import offload
+
+    # upstream v20.21: Sol (and Sol3) is an attention mode, no longer a switch on the model's sol_attention
+    if offload.shared_state.get("_attention") in ("sol", "sol3"):
         raise RuntimeError("Sol sparse attention is global-sequence-based and unsupported "
                            "under USP; run --attention sdpa or sage2.")
     policy = getattr(model, "veda_attention", None)
@@ -327,7 +330,7 @@ def _usp_forward(self, video_x, audio_x, sigma_video, sigma_audio, context, payl
     """Rank-aware copy of MiniMaxH3Model.forward (transformer.py:846-1099).
 
     Kept as close to upstream as possible; the USP deltas are marked. Pinned to
-    the upstream revision this branch tracks (v20.10, 994642c8) — re-diff on upstream
+    the upstream revision this branch tracks (v20.21, 4f8d5edd) — re-diff on upstream
     bumps; runpod_worker/tests/test_usp_drift.py fails when the original moves.
     Upstream paths this copy drops are refused up front instead of ported: the
     Spectrum forecast branch and the FirstBlockCache loop (step caches), the
@@ -473,7 +476,10 @@ def _usp_forward(self, video_x, audio_x, sigma_video, sigma_audio, context, payl
     del adaln_indices, changes
     target_audio_rows = audio_t * 2
     audio_start = video_start - target_audio_rows
-    self.sol_attention.begin_forward(layout, device, dtype, payload["attention_sparsity"], target_video_order is not None)
+    mode = T.offload.shared_state.get("_attention")
+    if mode == "sol" and target_video_order is not None:
+        raise ValueError("MiniMax H3 grouped masked denoising is not compatible with Sol Attention")
+    self.sol_attention.update(layout.video_indices[layout.num_condition_video_rows], payload["attention_sparsity"], mode)
     if hasattr(self, "veda_attention"):
         self.veda_attention.begin_forward(layout, (latent_t, latent_h // self.patch_size[1], latent_w // self.patch_size[2]), payload, device, dtype)
     if hasattr(self, "vsa_attention"):
@@ -543,7 +549,7 @@ def _usp_forward(self, video_x, audio_x, sigma_video, sigma_audio, context, payl
 
 
 _ORIG_FORWARD = None
-_ORIG_SOL_CALL = None
+_ORIG_PAY_ATTENTION = None
 _ORIG_QKV_ATTENTION = None
 _ORIG_VSA_CALL = None
 _VSA_CLASS = None
@@ -556,7 +562,7 @@ def activate(timeout_s: float | None = None) -> int:
     Returns this process's rank. Safe to call when WORLD_SIZE is unset or 1:
     patches become passthroughs. ``timeout_s`` bounds each NCCL collective
     (torch's default when None)."""
-    global _ORIG_FORWARD, _ORIG_SOL_CALL, _ORIG_QKV_ATTENTION, _ORIG_VSA_CALL, _VSA_CLASS
+    global _ORIG_FORWARD, _ORIG_PAY_ATTENTION, _ORIG_QKV_ATTENTION, _ORIG_VSA_CALL, _VSA_CLASS
 
     world = int(os.environ.get("WORLD_SIZE", "1"))
     _S.world = world
@@ -580,13 +586,13 @@ def activate(timeout_s: float | None = None) -> int:
     from shared import attention_kit
 
     from models.minimax_h3 import transformer as T
-    from models.minimax_h3.sol_attention import MiniMaxH3SolAttention
     if _ORIG_FORWARD is None:
         _ORIG_FORWARD = T.MiniMaxH3Model.forward
         T.MiniMaxH3Model.forward = _usp_forward
-    if _ORIG_SOL_CALL is None:
-        _ORIG_SOL_CALL = MiniMaxH3SolAttention.__call__
-        MiniMaxH3SolAttention.__call__ = _usp_attention_call
+    if _ORIG_PAY_ATTENTION is None:
+        # the fused-qkv_proj blocks call pay_attention by transformer.py's name for it, so rebinding that name reaches them
+        _ORIG_PAY_ATTENTION = T.pay_attention
+        T.pay_attention = _usp_pay_attention
     if _ORIG_QKV_ATTENTION is None:
         # transformer.py calls attention_kit.qkv_attention through the module, so
         # rebinding the module attribute reaches every block.
@@ -611,18 +617,17 @@ def deactivate() -> None:
     Models loaded while USP was active keep the restored methods (the patches are
     class-level), but release them anyway so nothing cached for the sharded forward
     survives."""
-    global _ORIG_FORWARD, _ORIG_SOL_CALL, _ORIG_QKV_ATTENTION, _ORIG_VSA_CALL, _VSA_CLASS
+    global _ORIG_FORWARD, _ORIG_PAY_ATTENTION, _ORIG_QKV_ATTENTION, _ORIG_VSA_CALL, _VSA_CLASS
 
     from shared import attention_kit
 
     from models.minimax_h3 import transformer as T
-    from models.minimax_h3.sol_attention import MiniMaxH3SolAttention
     if _ORIG_FORWARD is not None:
         T.MiniMaxH3Model.forward = _ORIG_FORWARD
         _ORIG_FORWARD = None
-    if _ORIG_SOL_CALL is not None:
-        MiniMaxH3SolAttention.__call__ = _ORIG_SOL_CALL
-        _ORIG_SOL_CALL = None
+    if _ORIG_PAY_ATTENTION is not None:
+        T.pay_attention = _ORIG_PAY_ATTENTION
+        _ORIG_PAY_ATTENTION = None
     if _ORIG_QKV_ATTENTION is not None:
         attention_kit.qkv_attention = _ORIG_QKV_ATTENTION
         _ORIG_QKV_ATTENTION = None

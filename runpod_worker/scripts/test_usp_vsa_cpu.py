@@ -264,7 +264,7 @@ def part_usp_attention(rank, usp):
                       f"{[bounds[j + 1] - bounds[j] for j in range(WORLD)]}: == single-process VSA (bitwise)")
 
 
-def _build_model(split_qkv, dtype):
+def _build_model(split_qkv, dtype, vsa=True):
     from shared.kernels import ops as kernels
     import models.minimax_h3.transformer as T
     from models.minimax_h3.vsa.attention import VSAAttention, VSAPolicy
@@ -274,11 +274,12 @@ def _build_model(split_qkv, dtype):
     model = T.MiniMaxH3Model(hidden_size=64, num_layers=2, token_refiner_num_layers=1, num_attention_heads=4,
                              attention_head_dim=16, ffn_hidden_size=96, latents_dim=24, audio_latents_dim=32,
                              patch_size=(1, 2, 2), text_dim=48, timestep_input_dim=32, time_embed_hidden_size=64,
-                             time_embed_dim=32, rope_inv_freq_len=2, vsa=True, dtype=dtype, device="cpu")
-    # the student's trained contract (models/minimax_h3/minimax_h3_main.py:189-194), 64-token tiles for a tiny grid
-    model.vsa_attention = VSAPolicy({"vsa_sparsity": 0.75, "vsa_tile_size": 64, "vsa_ref_keep_rate": 0.5})
-    for layer, block in enumerate(model.blocks):
-        block.attn.vsa = VSAAttention(model.vsa_attention, layer)
+                             time_embed_dim=32, rope_inv_freq_len=2, vsa=vsa, dtype=dtype, device="cpu")
+    if vsa:
+        # the student's trained contract (models/minimax_h3/minimax_h3_main.py:189-194), 64-token tiles for a tiny grid
+        model.vsa_attention = VSAPolicy({"vsa_sparsity": 0.75, "vsa_tile_size": 64, "vsa_ref_keep_rate": 0.5})
+        for layer, block in enumerate(model.blocks):
+            block.attn.vsa = VSAAttention(model.vsa_attention, layer)
     if split_qkv:
         from mmgp import offload
         offload.split_linear_modules(model, T.get_linear_split_map(model.attention_inner_size, 4, 16, "grouped"))
@@ -362,6 +363,52 @@ def part_usp_forward(rank, usp, dtype):
     return worst
 
 
+def part_usp_forward_dense(rank, usp, dtype):
+    """The same tiny H3 forward with plain attention (sdpa), no VSA: with split q/k/v the blocks reach attention through
+    attention_kit.qkv_attention, with the fused qkv_proj through transformer.py's pay_attention (upstream v20.21; it was
+    the Sol layer's __call__ before). Both must go through the Ulysses exchange once per block, and match one process."""
+    from mmgp import offload
+    from shared import attention_kit
+
+    offload.shared_state["_attention"] = "sdpa"
+    calls = {"n": 0}
+    original = usp._usp_heads_attention
+
+    def counting(qkv_list):
+        calls["n"] += 1
+        return original(qkv_list)
+
+    usp._usp_heads_attention = counting
+    worst = 0.0
+    try:
+        for split in (False, True):
+            video_x, audio_x, sv, sa, context, payload = _model_inputs()
+            context = context.to(dtype)
+            model = _build_model(split, dtype, vsa=False)
+            usp._S.enabled = False
+            min_split, attention_kit.MIN_SPLIT_TOKENS = attention_kit.MIN_SPLIT_TOKENS, 1
+            try:
+                ref_v, ref_a = model(video_x, audio_x, sv, sa, context, copy.copy(payload))
+            finally:
+                attention_kit.MIN_SPLIT_TOKENS = min_split
+                usp._S.enabled = True
+            model = _build_model(split, dtype, vsa=False)
+            calls["n"] = 0
+            out_v, out_a = model(video_x, audio_x, sv, sa, context, copy.copy(payload))
+            assert calls["n"] == len(model.blocks), \
+                f"rank {rank} split={split}: the Ulysses exchange ran {calls['n']}x, expected once per block ({len(model.blocks)})"
+            err = max((out_v - ref_v).abs().max().item(), (out_a - ref_a).abs().max().item())
+            scale = max(ref_v.abs().max().item(), ref_a.abs().max().item())
+            worst = max(worst, err / scale)
+            assert err <= 2e-2 * scale, f"rank {rank} split={split} sdpa: max abs err {err} (scale {scale})"
+            if rank == 0:
+                print(f"  ok {str(dtype).split('.')[-1]:8} split_qkv={split!s:5} sdpa: max|usp-ref| {err:.2e} (scale {scale:.2f}), "
+                      f"exchange once per block ({calls['n']})")
+    finally:
+        usp._usp_heads_attention = original
+    return worst
+
+
 def _worker(rank):
     _setup()
     os.environ.update(MASTER_ADDR="127.0.0.1", MASTER_PORT=os.environ.get("USP_TEST_PORT", "29653"),
@@ -377,9 +424,12 @@ def _worker(rank):
     worst = part_usp_forward(rank, usp, torch.bfloat16)
     if rank == 0:
         print(f"  usp forward with VSA: worst relative error {worst:.1e}")
+    worst = part_usp_forward_dense(rank, usp, torch.bfloat16)
+    if rank == 0:
+        print(f"  usp forward with sdpa: worst relative error {worst:.1e}")
     dist.barrier()
     if rank == 0:
-        print("usp vsa tests: ALL PASSED (kernel == torch reference, head separability, USP VSA hook, USP forward)")
+        print("usp vsa tests: ALL PASSED (kernel == torch reference, head separability, USP VSA hook, USP forward with VSA and sdpa)")
     dist.destroy_process_group()
 
 
@@ -387,7 +437,7 @@ def main() -> int:
     _setup()
     print("1/2. VSA kernels (Triton interpreter) vs torch reference, and head separability")
     part_single_process()
-    print("3/4. USP over 2 gloo ranks: the VSA hook, then a tiny H3 forward with VSA")
+    print("3/4. USP over 2 gloo ranks: the VSA hook, then a tiny H3 forward with VSA, and with sdpa")
     mp.start_processes(_worker, nprocs=WORLD, start_method="spawn")
     return 0
 
