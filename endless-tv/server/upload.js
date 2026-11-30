@@ -21,7 +21,10 @@ function receive(req, dir, maxBytes) {
       settled = true;
       req.unpipe(out);
       out.destroy();
-      fsp.rm(tmpPath, { force: true }).finally(() => reject(error));
+      // the file is removed once the stream has closed: removed any sooner, a file still being opened would appear after
+      const remove = () => fsp.rm(tmpPath, { force: true }).finally(() => reject(error));
+      if (out.closed) remove();
+      else out.once('close', remove);
     };
     req.on('data', (chunk) => {
       bytes += chunk.length;

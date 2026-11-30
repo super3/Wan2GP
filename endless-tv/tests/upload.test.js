@@ -52,6 +52,25 @@ test('an aborted upload is an error and leaves no file', async () => {
   expect(fs.readdirSync(dir)).toEqual([]);
 });
 
+test('an upload aborted before its file is even open leaves no file', async () => {
+  // the file opens late (a slow disk): removing it at once would run before it exists, and the open would then create it
+  const createWriteStream = fs.createWriteStream;
+  const slowOpen = (file, flags, mode, cb) => setTimeout(() => fs.open(file, flags, mode, cb), 50);
+  const spy = jest.spyOn(fs, 'createWriteStream').mockImplementation((file) => createWriteStream(file, { fs: { ...fs, open: slowOpen } }));
+  try {
+    const dir = tmpDir();
+    const req = new PassThrough();
+    req.headers = {};
+    const pending = receive(req, dir, 100);
+    req.emit('aborted');
+    await expect(pending).rejects.toMatchObject({ status: 400, message: 'upload aborted' });
+    await new Promise((resolve) => setTimeout(resolve, 100));  // past the late open
+    expect(fs.readdirSync(dir)).toEqual([]);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
 test('a disk error is passed on', async () => {
   await expect(receive(fakeRequest([Buffer.from('x')]), '/nonexistent/dir', 100)).rejects.toMatchObject({ code: 'ENOENT' });
 });
