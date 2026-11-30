@@ -1,7 +1,7 @@
-// Sign-in and the personal-channels waitlist, with Clerk (as llmjob does): Clerk keeps the accounts and the waitlist, and
-// its own script (from the Frontend API the publishable key names, clerk.sitback.tv) draws the sign-in window. A production
-// key works on its own domain only, so sign-in and the waitlist are on sitback.tv; elsewhere (the Railway host, a TV) the
-// pages send people there. Runs in the browser and, for the tests, in Node.
+// The personal-channels waitlist, with Clerk (as llmjob does): Clerk keeps the waitlist (and, later, the accounts), loaded
+// from the Frontend API the publishable key names (clerk.sitback.tv). A production key works on its own domain only, so
+// the waitlist is on sitback.tv; elsewhere (the Railway host, a TV) the pages send people there. No sign-in yet: nobody has
+// an account until people are let in from the waitlist. Runs in the browser and, for the tests, in Node.
 (function (root, factory) {
   const auth = factory();
   /* istanbul ignore else -- the browser path, tested by running this file in a sandbox (auth.test.js) */
@@ -17,7 +17,7 @@
     return atob(encoded).replace(/\$$/, '');  // atob: every browser, and Node 16+
   }
 
-  // Whether sign-in works on a page on `hostname`: a production key only on its own domain, a development key anywhere.
+  // Whether Clerk works on a page on `hostname`: a production key only on its own domain, a development key anywhere.
   function enabled(hostname, key) {
     if (!key) return false;
     return /^pk_test_/.test(key) || /(^|\.)sitback\.tv$/.test(hostname || '');
@@ -46,7 +46,7 @@
           if (Date.now() > until) throw new Error('Sign-in could not load. Please try again.');
           await new Promise((resolve) => setTimeout(resolve, 50));
         }
-        await win.Clerk.load({ waitlistUrl: `${SITE}/my-channels` });  // the sign-in window's Join waitlist leads to our page
+        await win.Clerk.load();
         return win.Clerk;
       })();
       loading.catch(() => { loading = null; });  // a later call tries again

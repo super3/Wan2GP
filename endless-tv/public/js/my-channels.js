@@ -10,9 +10,7 @@
   };
   const on = Auth.enabled(location.hostname, Auth.KEY);
 
-  function showDone(title, body) {
-    if (title) $('doneTitle').textContent = title;
-    if (body) $('doneBody').textContent = body;
+  function showDone() {
     $('waitlist').hidden = true;
     $('waitlistDone').hidden = false;
   }
@@ -49,17 +47,8 @@
     }
   });
 
-  // signed in already: the waitlist is behind them
-  if (on) {
-    setTimeout(async () => {
-      try {
-        const clerk = await Auth.load(window, Auth.KEY);
-        if (clerk.user) showDone('You’re signed in', 'Personal channels are on their way; we’ll email you when yours can go on air.');
-      } catch (error) {
-        // no Clerk: the form still says so when it's used
-      }
-    }, 1500);
-  }
+  // Clerk loads a moment after the page (after its video), so joining is quick
+  if (on) setTimeout(() => Auth.load(window, Auth.KEY).catch(() => {}), 1500);
 
   async function renderIdeas() {
     let data;

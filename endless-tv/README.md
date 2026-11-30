@@ -79,19 +79,18 @@ And at the domain's DNS (Namecheap → Domain List → sitback.tv → Advanced D
 | A | `@` | `185.199.111.153` |
 | CNAME | `www` | `super3.github.io.` |
 
-## Sign-in and the waitlist (Clerk)
+## The waitlist (Clerk)
 
-As in llmjob, Clerk keeps the accounts and the personal-channels waitlist: `public/js/auth.js` loads Clerk's script from
-the Frontend API its publishable key names (`clerk.sitback.tv`), the My channels page (`/my-channels`) sends the
-waitlist form to `Clerk.joinWaitlist()`, and the header's Sign in opens Clerk's sign-in window (once signed in, Clerk's
-account menu). The publishable key is public and lives in `auth.js`. A production key works on its own domain only, so
-on the Railway host (and the TVs that use it) My channels and Join waitlist link to sitback.tv instead.
+As in llmjob, Clerk keeps the personal-channels waitlist: `public/js/auth.js` loads Clerk's script from the Frontend API
+its publishable key names (`clerk.sitback.tv`), and the My channels page (`/my-channels`) sends its form to
+`Clerk.joinWaitlist()`. The header's My channels and Join waitlist lead there. The publishable key is public and lives in
+`auth.js`. A production key works on its own domain only, so on the Railway host (and the TVs that use it) the links go
+to sitback.tv. There is no sign-in yet: nobody has an account until people are let in from the waitlist.
 
-In Clerk's dashboard, once: the production instance's domain is sitback.tv, with the DNS records it lists added at
-the registrar (`clerk`, `accounts`, `clkmail` and the two `_domainkey` CNAMEs); **Configure → Restrictions → Sign-up
-mode: Waitlist**; and the sign-in methods to offer. People on the waitlist are approved or invited from Clerk's
-**Waitlist** page. Nothing on the server reads accounts yet, so it needs no Clerk secret key; a feature that does will
-take it from `CLERK_SECRET_KEY` on Railway.
+In Clerk's dashboard: the production instance's domain is sitback.tv, with the DNS records it lists added at the
+registrar (`clerk`, `accounts`, `clkmail` and the two `_domainkey` CNAMEs), and its **Access mode** is **Waitlist**.
+People on the waitlist are approved or invited from Clerk's **Waitlist** page. Nothing on the server reads accounts, so it
+needs no Clerk secret key; a feature that does will take it from `CLERK_SECRET_KEY` on Railway.
 
 Railway notes: a service with a volume restarts with a few seconds of downtime on each deploy, and can't have replicas.
 Volumes are 0.5 GB on the free plan, 5 GB on Hobby, 50 GB on Pro.

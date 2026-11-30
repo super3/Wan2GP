@@ -25,7 +25,7 @@ test('it decodes with the browser\'s atob', () => {
   expect(sandbox.Auth.frontendApi(Auth.KEY)).toBe('clerk.sitback.tv');
 });
 
-test('a production key signs in on sitback.tv only; a development key anywhere; no key nowhere', () => {
+test('a production key works on sitback.tv only; a development key anywhere; no key nowhere', () => {
   for (const host of ['sitback.tv', 'www.sitback.tv']) expect(Auth.enabled(host, Auth.KEY)).toBe(true);
   for (const host of ['wan2gp-production.up.railway.app', 'localhost', 'notsitback.tv', '', undefined]) expect(Auth.enabled(host, Auth.KEY)).toBe(false);
   expect(Auth.enabled('localhost', 'pk_test_abc')).toBe(true);
@@ -59,7 +59,6 @@ test('load() adds Clerk\'s script once, waits for it, and loads it', async () =>
   expect(added[0].attrs['data-clerk-publishable-key']).toBe(Auth.KEY);
   expect(added[0].async).toBe(true);
   expect(win.Clerk.load).toHaveBeenCalledTimes(1);
-  expect(win.Clerk.load).toHaveBeenCalledWith({ waitlistUrl: 'https://sitback.tv/my-channels' });
 });
 
 test('load() uses a Clerk script already on the page', async () => {
