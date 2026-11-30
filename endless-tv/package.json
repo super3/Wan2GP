@@ -28,6 +28,7 @@
     "collectCoverageFrom": [
       "server/**/*.js",
       "public/js/api.js",
+      "public/js/auth.js",
       "public/js/live.js"
     ],
     "coverageThreshold": {

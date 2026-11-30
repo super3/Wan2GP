@@ -237,6 +237,8 @@ describe('pages', () => {
     expect((await request(app).get('/watch?ch=drift').expect(200)).text).toContain('id="watch"');
     await request(app).get('/js/live.js').expect(200).expect('Content-Type', /javascript/);
     await request(app).get('/js/api.js').expect(200).expect('Content-Type', /javascript/);
+    expect((await request(app).get('/my-channels').expect(200)).text).toContain('id="waitlist"');
+    await request(app).get('/img/cabin-fire.mp4').expect(200).expect('Content-Type', /video\/mp4/);
     await request(app).get('/nothing-here').expect(404);
   });
 

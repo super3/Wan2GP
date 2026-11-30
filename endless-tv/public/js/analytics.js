@@ -14,6 +14,11 @@
 //   channel-change  channel up / down            from, to, how (button / key)
 //   back-to-guide   the watch page's back arrow  channel
 //   watching        1, 5, 15, 30, 60 minutes watched on one channel (the page in view)   channel, minutes
+//   my-channels     the header's My channels link   from
+//   waitlist-open   the header's Join waitlist button   from
+//   waitlist-join   the waitlist form sent to Clerk   ok (true / false)
+//   sign-in-open    the header's Sign in button    page
+//   my-channels-example   an example channel on My channels   channel
 window.Analytics = {
   track: function (name, data) {
     try {
