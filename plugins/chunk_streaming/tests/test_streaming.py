@@ -86,7 +86,12 @@ if "shared.attention" not in sys.modules:
     def _no_indexed_window_plans(*_args, **_kw):
         return None
 
+    # Imported by attention_kit since upstream v20.21: the attention it falls back to; sdpa, as the real helper says without Sage.
+    def _default_attention_mode():
+        return "sdpa"
+
     attn_mod.pay_attention = _sdpa_pay_attention
+    attn_mod.get_default_attention_mode = _default_attention_mode
     attn_mod.sage_staged = _no_sage_staged
     attn_mod.sage_attention_mask = _sage_attention_mask
     attn_mod.launch_waves = _no_launch_waves
