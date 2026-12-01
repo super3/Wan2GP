@@ -16,7 +16,7 @@
     for (const child of children) node.appendChild(child);
   };
 
-  const state = { channels: [], skew: 0, filter: 'All', selected: null, player: null, muted: true, pick: Api.guidePick(location.search, location.pathname) };
+  const state = { channels: [], skew: 0, filter: 'All', selected: null, player: null, muted: !LivePlayer.rememberedSound(), pick: Api.guidePick(location.search, location.pathname) };
   const now = () => Date.now() + state.skew;
 
   async function load() {
@@ -182,6 +182,7 @@
   const SOUND_OFF = 'M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6';
   function setMuted(muted) {
     state.muted = muted;
+    LivePlayer.rememberSound(!muted);
     state.player.setMuted(muted);
     if (!muted) state.player.unlock();
     renderSound();
@@ -306,7 +307,7 @@
     renderHero();
   }
 
-  state.player = new LivePlayer($('player'), { muted: true, onClip: renderNowPlaying, onRefused: refused });
+  state.player = new LivePlayer($('player'), { muted: state.muted, onClip: renderNowPlaying, onRefused: refused });
   // time watched in the guide's own player, while a channel plays there and the page is in view (watchtime.js)
   state.timer = new Watchtime.WatchTimer('guide', (name, data) => Analytics.track(name, data));
   Watchtime.attach(state.timer, window, { playing: () => state.player.playing, sound: () => !state.muted }, 5);

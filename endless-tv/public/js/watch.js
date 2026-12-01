@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const SOUND_ON = 'M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12';
   const SOUND_OFF = 'M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6';
-  const state = { channels: [], index: 0, skew: 0, muted: true };
+  const state = { channels: [], index: 0, skew: 0, muted: !LivePlayer.rememberedSound() };  // sound on if turned on earlier this visit
   const now = () => Date.now() + state.skew;
   let player;
 
@@ -59,6 +59,7 @@
   // From a tap: turning the sound on starts the player inside the tap (player.unlock), which phones require.
   function setMuted(muted) {
     state.muted = muted;
+    LivePlayer.rememberSound(!muted);
     player.setMuted(muted);
     if (!muted) player.unlock();
     renderSound();
@@ -85,7 +86,8 @@
   }
 
   async function start() {
-    player = new LivePlayer($('player'), { muted: true, onClip: renderInfo, onRefused: refused });
+    player = new LivePlayer($('player'), { muted: state.muted, onClip: renderInfo, onRefused: refused });
+    renderSound();
     await load();
     const wanted = Api.watchedId(location.search, location.pathname);
     const index = state.channels.findIndex((c) => c.id === wanted);

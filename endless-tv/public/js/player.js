@@ -6,6 +6,7 @@
   // TV browsers (Samsung Tizen, LG webOS) decode one video at a time, so there one <video> plays the clips in turn, with a
   // short load between clips, instead of two taking turns.
   const ONE_VIDEO = /SMART-TV|SmartTV|Tizen|Web0S|webOS|NetCast|HbbTV/i.test(navigator.userAgent);
+  const SOUND_KEY = 'sitback.sound';
 
   class LivePlayer {
     // onRefused(kind): the browser refused to start a clip. 'sound': it plays on muted, so the page offers sound again.
@@ -28,6 +29,24 @@
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden && this.channel) this.sync();
       });
+    }
+
+    // The viewer's sound choice, kept for the visit (the tab's sessionStorage). The guide and the watch page are separate
+    // pages that each started muted, so clicking the guide's video turned off the sound just turned on. A page now starts
+    // with the remembered choice; a browser that allows sound only after a tap on the page itself (iPhones) refuses it,
+    // and the page offers its sound button again (onRefused 'sound').
+    static rememberedSound() {
+      try {
+        return sessionStorage.getItem(SOUND_KEY) === 'on';
+      } catch (error) {  // storage blocked (some private windows): start muted
+        return false;
+      }
+    }
+
+    static rememberSound(on) {
+      try {
+        sessionStorage.setItem(SOUND_KEY, on ? 'on' : 'off');
+      } catch (error) {}  // storage blocked: the choice lasts this page
     }
 
     // Whether a clip is playing now (not paused, loading or between clips): what watch time counts.
