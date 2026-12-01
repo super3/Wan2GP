@@ -411,7 +411,7 @@ discipline is finding (g) below.
 | 2 | Fewer denoise steps | not tested | deliberately out of scope |
 | 3 | fp8 video VAE (`config=",fp8mix"`) | **win** | tail 10.20 -> 8.75 s (-1.45 s, -14%), n=6 each, two rounds |
 | 3b | VAE tile size (`vae_config`) | **null** | 256 px 10.63 / none 10.38 / 512 px 10.17 -- 0.46 s spread, inside noise |
-| 4 | NVENC video encode | **dead** | -0.29 s, i.e. slightly *slower* than x264 |
+| 4 | NVENC video encode | **dead** | -0.29 s, i.e. slightly *slower* than x264 (measured with this PR's old `h264_nvenc` codec; WanGP's own NVENC since v20.12 is used now, below) |
 | 5 | SageAttention 2 (`--attention sage2`) | **win** | warm job 24.84 -> 23.45 s (-1.39 s); denoise 14.7-14.8 -> 13.3-13.4 s (-9.5%) |
 
 Stacked (sage2 + fp8 VAE), warm job went 31.16 -> 29.05 s on one host: -2.11 s,
@@ -506,6 +506,8 @@ marked **(baked)**. Nothing below is required for the worker to start.
 | `WANGP_MODEL_CONFIG` | *(empty)* | WanGP `config` selection string (text encoder / VAE / DiT priority), e.g. `gguf_q4_k_m`. Trailing commas are stripped — they must be, or the reload test at `wgp.py:6773` never matches. |
 | `ALLOW_MODEL_SWITCH` | `0` **(baked)** | `1` permits per-request `model_type`/`config` changes. Each one costs a full `release_model()` + reload (~200 s, billed). |
 | `WANGP_ATTENTION` | `sdpa` **(baked)** | Baked into `wgp_config.json`. Validated against wgp's own whitelist (`wgp.py:3303`): `auto`, `sdpa`, `sage`, `sage2`, `flash`, `xformers`. An unlisted value is rejected here rather than crashing the import or silently producing zero files. |
+| `WANGP_VIDEO_CODEC` | `libx264_8` | WanGP's `video_output_codec`. `libx264_23` (CRF 23, `+faststart`) keeps a clip under RunPod's 10 MB payload for API delivery (see the notes above). |
+| `WANGP_HARDWARE_ENCODING` | `auto` | WanGP's own Hardware Video Encoding (v20.12+): `auto` encodes the x264/x265 choices on NVENC at matched quality when the ffmpeg it writes with has it -- imageio's bundled build has none, so in this image that is the CPU; `off` keeps the CPU; `nvenc` is `auto` after pointing imageio at a system ffmpeg that has `h264_nvenc` (`IMAGEIO_FFMPEG_EXE`; an operator's own value is kept). A100 and H100 have no NVENC. |
 | `WANGP_PROFILE` | `4` **(baked)** | mmgp profile. 4 = `LowRAM_LowVRAM`, WanGP's own default, needs ≥32 GB system RAM. |
 | `WANGP_CLI_ARGS` | `--attention sdpa --profile 4 --verbose 1` **(baked)** | `shlex`-split and handed to `shared.api.init(cli_args=…)`. If `--attention` here disagrees with `WANGP_ATTENTION`, the CLI value wins (`wgp.py:3304-3305`) and the worker logs `attention_mode_conflict`. Never put `--config` or `--loras` in here. |
 | `WANGP_TRANSFORMER_QUANT` | `int8` **(baked)** | Must match what you prefetched, or every cold start re-downloads the transformer. |

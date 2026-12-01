@@ -300,12 +300,15 @@ def authoritative_keys(cli_args=()) -> dict:
         "notification_sound_enabled": 0,   # also forced by shared/api.py:817
         "save_queue_if_crash": 0,
         "video_container": "mp4",          # wgp.py:3333 default
-        # wgp.py:8123 hands server_config["video_output_codec"] to save_video.
-        # WanGP's default is CPU x264 at CRF 10 -- near-lossless, and the single
-        # largest CPU cost in a job. "h264_nvenc" moves encoding onto the GPU's
-        # dedicated NVENC block, which is idle during generation (note: A100 and
-        # H100 have no NVENC).
+        # wgp.py hands server_config["video_output_codec"] to save_video. WanGP's
+        # default is x264 at CRF 10 -- near-lossless; libx264_23 keeps API
+        # delivery under RunPod's 10 MB payload (README).
         "video_output_codec": os.environ.get("WANGP_VIDEO_CODEC", "libx264_8"),
+        # WanGP's own Hardware Video Encoding (since v20.12): "auto" encodes the
+        # x264 / x265 choices on NVENC, at matched quality, when the ffmpeg it
+        # writes with has the encoder, and on the CPU otherwise (A100 and H100
+        # have no NVENC). See hardware_encoding_mode() for WANGP_HARDWARE_ENCODING.
+        "video_hardware_encoding": "off" if hardware_encoding_mode() == "off" else "auto",
         # wgp.py:3323 reads server_config["vae_config"] at module scope and hands
         # it to the model's get_VAE_tile_size. MiniMax H3's implementation
         # (models/minimax_h3/video_vae.py:52-55) IGNORES device_mem_capacity: on
@@ -323,11 +326,23 @@ def authoritative_keys(cli_args=()) -> dict:
 
 
 
-def ensure_ffmpeg_supports_codec() -> str:
-    """Point imageio at an ffmpeg that can actually run the requested encoder.
+#: WANGP_HARDWARE_ENCODING: "auto" (WanGP's default: NVENC when the ffmpeg it
+#: writes with has it -- imageio's bundled build, which has none, so the CPU in
+#: this image), "off" (CPU encoders only), or "nvenc" ("auto", after pointing
+#: imageio at a system ffmpeg that has NVENC: ensure_ffmpeg_supports_codec).
+HARDWARE_ENCODING_MODES = ("auto", "off", "nvenc")
 
-    Measured on a PRO 6000 pod (2026-08-20): with
-    ``WANGP_VIDEO_CODEC=h264_nvenc`` every job died with
+
+def hardware_encoding_mode() -> str:
+    mode = os.environ.get("WANGP_HARDWARE_ENCODING", "auto").strip().lower() or "auto"
+    return mode if mode in HARDWARE_ENCODING_MODES else "auto"
+
+
+def ensure_ffmpeg_supports_codec() -> str:
+    """Point imageio at an ffmpeg that can actually run NVENC, when asked to.
+
+    Measured on a PRO 6000 pod (2026-08-20), when NVENC was still asked for by
+    codec name (``WANGP_VIDEO_CODEC=h264_nvenc``): every job died with
 
         FFmpeg error: ... _tmp.mp4: No such file or directory
 
@@ -338,15 +353,17 @@ def ensure_ffmpeg_supports_codec() -> str:
     error came from the *later* audio-mux step looking for a file that was
     never written.
 
-    ``imageio_ffmpeg`` honours ``IMAGEIO_FFMPEG_EXE``, so when an nvenc codec is
-    requested this points it at a system ffmpeg that advertises the encoder.
-    Returns "unset" (no nvenc requested), "preset" (operator already chose a
-    binary), "system" (repointed), or "unavailable" (no ffmpeg has it -- the
-    caller should fall back rather than fail every job).
+    WanGP's own "auto" (since v20.12) probes the ffmpeg it writes with and stays
+    on the CPU when it has no NVENC, so nothing fails now -- but in this image
+    nothing reaches the GPU either. ``imageio_ffmpeg`` honours
+    ``IMAGEIO_FFMPEG_EXE``, so with ``WANGP_HARDWARE_ENCODING=nvenc`` this points
+    it at a system ffmpeg that advertises ``h264_nvenc``. Returns "unset" (nvenc
+    not asked for), "preset" (operator already chose a binary), "system"
+    (repointed), or "unavailable" (no ffmpeg has it: WanGP encodes on the CPU).
     """
-    codec = os.environ.get("WANGP_VIDEO_CODEC", "")
-    if "nvenc" not in codec.lower():
+    if hardware_encoding_mode() != "nvenc":
         return "unset"
+    codec = "h264_nvenc"
     if os.environ.get("IMAGEIO_FFMPEG_EXE"):
         return "preset"
     import shutil

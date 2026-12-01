@@ -1,6 +1,4 @@
 SDR_VIDEO_CODEC_CHOICES = [
-    ("H.264 NVENC (GPU, fast)", "h264_nvenc"),
-    ("HEVC NVENC (GPU, fast)", "hevc_nvenc"),
     ("x264 CRF 23 (Web / small files)", "libx264_23"),
     ("x265 CRF 28 (Smaller Files)", "libx265_28"),
     ("x265 CRF 18 (Balanced)", "libx265_18"),
@@ -103,14 +101,6 @@ def _get_video_codec_spec(codec_key: str | None, container: str | None, hardware
     nvenc = NVENC_VIDEO_CODECS.get(codec_key)
     if nvenc is not None and (hardware_video_encoding_enabled() if hardware is None else hardware) and nvenc_available(ffmpeg_exe, nvenc[0]):
         return nvenc[0], "yuv420p", ["-preset", "p5", *nvenc[1]]
-    if codec_key == "h264_nvenc":
-        # Hardware encoder: uses the GPU's dedicated NVENC block, which is idle
-        # during generation and does not compete with the tensor cores. p4 is a
-        # mid-speed preset; cq 23 is visually equivalent to x264 crf ~20 here.
-        # NOTE: A100 and H100 have NO NVENC silicon -- they fall back below.
-        return "h264_nvenc", "yuv420p", ["-preset", "p4", "-cq", "23"]
-    if codec_key == "hevc_nvenc":
-        return "hevc_nvenc", "yuv420p", ["-preset", "p4", "-cq", "26"]
     if codec_key == "libx264_23":
         # For API delivery, not for archival. WanGP's own x264 settings are
         # crf 10 (near-lossless): a 5 s 832x480 clip lands anywhere from 2.6 MB

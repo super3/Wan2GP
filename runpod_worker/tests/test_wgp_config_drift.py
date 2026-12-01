@@ -734,11 +734,12 @@ def test_sol_is_config_only_attention_mode():
             raise AssertionError("--attention sol must be refused before wgp sees it")
 
 
-def test_video_output_codec_is_worker_owned_and_nvenc_exists():
-    """The mux is the largest CPU cost in a job and WanGP defaults it to
-    libx264 at CRF 10 (near-lossless). The worker pins
-    server_config['video_output_codec'] (consumed at wgp.py:8123) so an
-    endpoint can move encoding onto the GPU's NVENC block."""
+def test_video_codec_and_hardware_encoding_are_worker_owned():
+    """The worker pins server_config['video_output_codec'] (WanGP's default
+    libx264_8 unless WANGP_VIDEO_CODEC says otherwise) and
+    server_config['video_hardware_encoding'], WanGP's own NVENC switch since
+    v20.12: "auto" (WanGP's default) unless WANGP_HARDWARE_ENCODING=off.
+    NVENC is no longer a codec of its own: WanGP moves libx264_8 onto it."""
     import os
     from unittest import mock
 
@@ -746,11 +747,15 @@ def test_video_output_codec_is_worker_owned_and_nvenc_exists():
 
     keys = C.authoritative_keys(())
     assert keys["video_output_codec"] == "libx264_8", "default must stay WanGP's"
-    with mock.patch.dict(os.environ, {"WANGP_VIDEO_CODEC": "h264_nvenc"}, clear=False):
-        assert C.authoritative_keys(())["video_output_codec"] == "h264_nvenc"
+    assert keys["video_hardware_encoding"] == "auto", "default must stay WanGP's"
+    with mock.patch.dict(os.environ, {"WANGP_VIDEO_CODEC": "libx264_23"}, clear=False):
+        assert C.authoritative_keys(())["video_output_codec"] == "libx264_23"
+    for env, mode, setting in (("off", "off", "off"), ("NVENC", "nvenc", "auto"), ("auto", "auto", "auto"),
+                               ("", "auto", "auto"), ("gpu", "auto", "auto")):
+        with mock.patch.dict(os.environ, {"WANGP_HARDWARE_ENCODING": env}, clear=False):
+            assert C.hardware_encoding_mode() == mode
+            assert C.authoritative_keys(())["video_hardware_encoding"] == setting
 
-    # ...and the key must resolve to a real ffmpeg encoder, not silently fall
-    # back to libx264 (which would make an NVENC benchmark meaningless).
     # Loaded BY PATH: importing shared.utils drags in numpy via fm_solvers, and
     # this suite is deliberately numpy-free.
     import importlib.util
@@ -760,13 +765,12 @@ def test_video_output_codec_is_worker_owned_and_nvenc_exists():
     codecs = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(codecs)
 
-    codec, _pixfmt, params = codecs._get_video_codec_spec("h264_nvenc", "mp4")
-    assert codec == "h264_nvenc" and "-cq" in params
-    # the default must be untouched. Since v20.12 WanGP itself may encode libx264_8 on NVENC (Hardware Video Encoding "auto", probed with
-    # an ffmpeg binary): the CPU path is asked for explicitly where the function takes that choice.
-    import inspect
-    cpu_only = {"hardware": False} if "hardware" in inspect.signature(codecs._get_video_codec_spec).parameters else {}
-    assert codecs._get_video_codec_spec("libx264_8", "mp4", **cpu_only)[0] == "libx264"
+    # the setting the worker writes is one WanGP accepts, and "auto" has NVENC to move libx264_8 onto
+    assert {value for _, value in codecs.HARDWARE_VIDEO_ENCODING_CHOICES} >= {"auto", "off"}
+    assert codecs.NVENC_VIDEO_CODECS["libx264_8"][0] == "h264_nvenc"
+    # no codec of the worker's own for NVENC any more; the CPU path of the default is untouched
+    assert not any("nvenc" in value for _, value in codecs.SDR_VIDEO_CODEC_CHOICES)
+    assert codecs._get_video_codec_spec("libx264_8", "mp4", hardware=False)[0] == "libx264"
     # libx264_23 exists so API delivery has a codec whose output fits the 10 MB
     # base64 envelope, and stays H.264/yuv420p so any browser can play it.
     codec, pixfmt, params = codecs._get_video_codec_spec("libx264_23", "mp4")
@@ -776,17 +780,21 @@ def test_video_output_codec_is_worker_owned_and_nvenc_exists():
 
 
 def test_nvenc_repoints_imageio_ffmpeg(tmp_path, monkeypatch):
-    """imageio_ffmpeg ships its own NVENC-less static ffmpeg, so requesting an
-    nvenc codec without repointing it kills every job at save time with a
-    misleading '_tmp.mp4: No such file or directory' from the audio-mux step.
+    """imageio_ffmpeg ships its own NVENC-less static ffmpeg, so WanGP's "auto"
+    never reaches the GPU in this image. WANGP_HARDWARE_ENCODING=nvenc points
+    imageio at a system ffmpeg that has the encoder.
     """
     from runpod_worker import config as C
 
     monkeypatch.delenv("IMAGEIO_FFMPEG_EXE", raising=False)
+    # only the test's own ffmpeg: a machine's /usr/bin/ffmpeg may list h264_nvenc (it does on hosts with NVENC builds)
+    real_exists = os.path.exists
+    monkeypatch.setattr(os.path, "exists", lambda path: False if path in ("/usr/bin/ffmpeg", "/usr/local/bin/ffmpeg") else real_exists(path))
 
-    # no nvenc requested -> no probing, no env change
-    monkeypatch.setenv("WANGP_VIDEO_CODEC", "libx264_8")
-    assert C.ensure_ffmpeg_supports_codec() == "unset"
+    # nvenc not asked for -> no probing, no env change
+    for mode in ("auto", "off"):
+        monkeypatch.setenv("WANGP_HARDWARE_ENCODING", mode)
+        assert C.ensure_ffmpeg_supports_codec() == "unset"
     assert "IMAGEIO_FFMPEG_EXE" not in os.environ
 
     # an ffmpeg that advertises the encoder is adopted (found via PATH)
@@ -794,7 +802,7 @@ def test_nvenc_repoints_imageio_ffmpeg(tmp_path, monkeypatch):
     fake.write_text("#!/bin/sh\necho ' V....D h264_nvenc  NVIDIA NVENC H.264 encoder'\n")
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", str(tmp_path))
-    monkeypatch.setenv("WANGP_VIDEO_CODEC", "h264_nvenc")
+    monkeypatch.setenv("WANGP_HARDWARE_ENCODING", "nvenc")
     assert C.ensure_ffmpeg_supports_codec() == "system"
     assert os.environ["IMAGEIO_FFMPEG_EXE"] == str(fake)
 

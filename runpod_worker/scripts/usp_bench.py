@@ -99,8 +99,10 @@ def main() -> int:
     #: WanGP "config selection" string, e.g. "fp8mix" for the FP8 video VAE
     #: (minimax_h3_handler.py:237). Comma-separated for several.
     parser.add_argument("--config", default="")
-    #: server_config["video_output_codec"]: libx264_8 (default) | h264_nvenc | ...
+    #: server_config["video_output_codec"]: libx264_8 (default) | libx264_23 | ...
     parser.add_argument("--codec", default="")
+    #: WANGP_HARDWARE_ENCODING: auto (default) | off | nvenc (config.hardware_encoding_mode)
+    parser.add_argument("--hardware-encoding", dest="hardware_encoding", default="")
     #: server_config["vae_config"]: 0 = "auto", which for MiniMax H3 is a hard
     #: 256 px tile regardless of VRAM (video_vae.py:52-55). 1 = no tiling.
     parser.add_argument("--vae-config", dest="vae_config", default="")
@@ -144,6 +146,8 @@ def main() -> int:
         os.environ["WANGP_MODEL_CONFIG"] = args.config
     if args.codec:
         os.environ["WANGP_VIDEO_CODEC"] = args.codec
+    if args.hardware_encoding:
+        os.environ["WANGP_HARDWARE_ENCODING"] = args.hardware_encoding
     if args.vae_config:
         os.environ["WANGP_VAE_CONFIG"] = args.vae_config
 
