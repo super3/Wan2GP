@@ -1,5 +1,6 @@
 // The Express app: the public guide and watch pages, the read API they use, and the upload API the GPU boxes use.
 const crypto = require('crypto');
+const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
 const express = require('express');
@@ -7,6 +8,7 @@ const { Store, HttpError } = require('./store');
 const { receive, imageExtension } = require('./upload');
 const { looksLikeMp4, mp4Duration } = require('./mp4');
 const { waitlistSummary } = require('./clerk');
+const Api = require('../public/js/api.js');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const CSP = [
@@ -223,6 +225,17 @@ function createApp({ store, token = '', maxUploadBytes = 300e6, persistent = fal
   app.get('/watch/:id', (req, res) => {
     channelParam(req);
     res.sendFile(path.join(PUBLIC_DIR, 'watch.html'));
+  });
+
+  // A channel's own link, /<id> (the guide's address when a channel is picked): on GitHub Pages a page with the channel's
+  // link preview (server/share.js) sends the browser on; here the guide is one redirect away, keeping ?at= and ?genre=.
+  // Those pages (public/<id>/index.html) are never served from here: their script is inline, which this site's CSP blocks.
+  const sharePages = new Set(fs.readdirSync(PUBLIC_DIR).filter((name) => fs.existsSync(path.join(PUBLIC_DIR, name, 'index.html'))));
+  app.get('/:id', (req, res, next) => {
+    const id = req.params.id;
+    if (!Api.channelPath(id) || !(store.get(id) || sharePages.has(id))) return next();
+    const query = req.originalUrl.split('?')[1];
+    res.redirect(302, `/?ch=${id}${query ? `&${query}` : ''}`);
   });
 
   // The pages, scripts and styles: browsers check for a newer copy on every load (a cheap 304 when nothing changed), so a

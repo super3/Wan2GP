@@ -16,7 +16,7 @@
     for (const child of children) node.appendChild(child);
   };
 
-  const state = { channels: [], skew: 0, filter: 'All', selected: null, player: null, muted: true, pick: Api.guidePick(location.search) };
+  const state = { channels: [], skew: 0, filter: 'All', selected: null, player: null, muted: true, pick: Api.guidePick(location.search, location.pathname) };
   const now = () => Date.now() + state.skew;
 
   async function load() {

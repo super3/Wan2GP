@@ -52,21 +52,33 @@
     return match ? decodeURIComponent(match[1].replace(/\+/g, ' ')) : '';
   }
 
-  // A link to the guide as the viewer left it: the channel picked (ch), the airing if it's a later one (at: its start, to
-  // the minute in UTC), and the genre filter unless it's All.
+  // Top-level names that are the site's own pages and folders, so never a channel's link.
+  const RESERVED = ['404', 'api', 'css', 'health', 'img', 'index', 'js', 'media', 'my-channels', 'watch'];
+
+  // A channel's own link, /<id>: on sitback.tv a page there (public/<id>/index.html) gives link previews the channel's
+  // name, blurb and picture, then sends the browser on to /?ch=<id>. '' for an id that can't have one.
+  function channelPath(id) {
+    return /^[a-z0-9][a-z0-9-]{0,39}$/.test(id || '') && RESERVED.indexOf(id) < 0 ? `/${id}` : '';
+  }
+
+  // A link to the guide as the viewer left it: the channel picked (its own link, else ch), the airing if it's a later one
+  // (at: its start, to the minute in UTC), and the genre filter unless it's All.
   function guideUrl(pick) {
     const parts = [];
-    if (pick.channel) parts.push(`ch=${encodeURIComponent(pick.channel)}`);
+    const path = channelPath(pick.channel) || '/';
+    if (pick.channel && path === '/') parts.push(`ch=${encodeURIComponent(pick.channel)}`);
     if (pick.at) parts.push(`at=${new Date(pick.at).toISOString().slice(0, 16)}Z`);
     if (pick.genre && pick.genre !== 'All') parts.push(`genre=${encodeURIComponent(pick.genre)}`);
-    return parts.length ? `/?${parts.join('&')}` : '/';
+    return parts.length ? `${path}?${parts.join('&')}` : path;
   }
 
-  // What a guide link picked: { channel, at (ms, or null), genre }.
-  function guidePick(search) {
+  // What a guide link picked: { channel (from ch, or the path /<id>), at (ms, or null), genre }.
+  function guidePick(search, pathname) {
     const at = Date.parse(param(search, 'at'));
-    return { channel: param(search, 'ch'), at: Number.isFinite(at) ? at : null, genre: param(search, 'genre') };
+    const segment = (/^\/([^/]+)\/?$/.exec(pathname || '') || [])[1];
+    const channel = param(search, 'ch') || (channelPath(segment) ? segment : '');
+    return { channel, at: Number.isFinite(at) ? at : null, genre: param(search, 'genre') };
   }
 
-  return { RAILWAY, base, resolve, channels, watchUrl, watchedId, guideUrl, guidePick };
+  return { RAILWAY, base, resolve, channels, watchUrl, watchedId, channelPath, guideUrl, guidePick };
 });

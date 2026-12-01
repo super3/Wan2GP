@@ -61,10 +61,20 @@ test('a watch link names its channel in the query, and the watch page reads it b
 test('a guide link names the channel picked, a later airing\'s start (to the minute, UTC) and the genre filter', () => {
   expect(Api.guideUrl({})).toBe('/');
   expect(Api.guideUrl({ genre: 'All' })).toBe('/');
-  expect(Api.guideUrl({ channel: 'doodle' })).toBe('/?ch=doodle');
+  expect(Api.guideUrl({ channel: 'doodle' })).toBe('/doodle');
   expect(Api.guideUrl({ channel: 'laugh-track', at: Date.UTC(2026, 11, 1, 21, 0, 30), genre: 'Slow TV' }))
-    .toBe('/?ch=laugh-track&at=2026-12-01T21:00Z&genre=Slow%20TV');
+    .toBe('/laugh-track?at=2026-12-01T21:00Z&genre=Slow%20TV');
   expect(Api.guideUrl({ genre: 'Comedy' })).toBe('/?genre=Comedy');
+  // a channel that can't have its own link keeps ch
+  expect(Api.guideUrl({ channel: 'watch', genre: 'News' })).toBe('/?ch=watch&genre=News');
+  expect(Api.guideUrl({ channel: 'Big News' })).toBe('/?ch=Big%20News');
+});
+
+test("a channel's own link is /<id>, except for names the site uses", () => {
+  expect(Api.channelPath('riverside-news')).toBe('/riverside-news');
+  for (const id of ['watch', 'my-channels', 'img', 'js', 'css', 'api', 'media', 'index', 'health', '404', 'Bad_Id', '-x', '', undefined]) {
+    expect(Api.channelPath(id)).toBe('');
+  }
 });
 
 test('a guide link reads back as the same pick', () => {
@@ -74,4 +84,13 @@ test('a guide link reads back as the same pick', () => {
   expect(Api.guidePick('?at=not-a-time&genre=Slow+TV')).toEqual({ channel: '', at: null, genre: 'Slow TV' });
   expect(Api.guidePick('')).toEqual({ channel: '', at: null, genre: '' });
   expect(Api.guidePick(undefined)).toEqual({ channel: '', at: null, genre: '' });
+});
+
+test('a channel link (/<id>) reads back as that channel, ch winning', () => {
+  expect(Api.guidePick('?at=2026-12-01T21:00Z', '/laugh-track')).toEqual({ channel: 'laugh-track', at: Date.UTC(2026, 11, 1, 21, 0), genre: '' });
+  expect(Api.guidePick('', '/drift/')).toEqual({ channel: 'drift', at: null, genre: '' });
+  expect(Api.guidePick('?ch=doodle', '/drift')).toEqual({ channel: 'doodle', at: null, genre: '' });
+  for (const pathname of ['/', '/watch', '/my-channels', '/index.html', '/a/b', '']) {
+    expect(Api.guidePick('', pathname).channel).toBe('');
+  }
 });

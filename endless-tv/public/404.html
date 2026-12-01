@@ -6,11 +6,15 @@
 <title>SitBack</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script>
-  // GitHub Pages answers every unknown path with this page. An older channel link (/watch/<id>) goes to its watch page,
-  // anything else to the guide.
+  // GitHub Pages answers every unknown path with this page. An older channel link (/watch/<id>) goes to its watch page, a
+  // channel's link without its own page yet (/<id>, see server/share.js) to the guide with the channel picked, anything
+  // else to the guide.
   (function () {
-    var match = /^\/watch\/([^\/?#]+)\/?$/.exec(location.pathname);
-    location.replace(match ? '/watch?ch=' + match[1] + location.hash : '/');
+    var watch = /^\/watch\/([^\/?#]+)\/?$/.exec(location.pathname);
+    var channel = /^\/([a-z0-9][a-z0-9-]*)\/?$/.exec(location.pathname);
+    var rest = location.search.replace(/^\?/, '');
+    location.replace(watch ? '/watch?ch=' + watch[1] + location.hash
+      : channel ? '/?ch=' + channel[1] + (rest ? '&' + rest : '') + location.hash : '/');
   })();
 </script>
 </head>
