@@ -2,7 +2,9 @@
 // page is in view) and whether the sound is on; it reports
 //   watching    when a channel has been watched 1, 5, 15, 30 and 60 minutes in one go      channel, minutes, page
 //   watch-time  what was watched since the last report, when the viewer switches channel,    channel, seconds,
-//               leaves or hides the page (at least MIN_REPORT_S)                            withSound, page
+//               leaves or hides the page (at least MIN_REPORT_S), and while they watch:      withSound, page
+//               after REPORT_AT_S seconds on a channel, then every REPORT_EVERY_S. A phone's in-app browser, closed
+//               by its app, can leave the page no moment to report on leaving.
 // Summing watch-time's seconds per channel gives the time watched; dividing by viewers, the average. Runs in the browser
 // and, for the tests, in Node.
 (function (root, factory) {
@@ -13,6 +15,14 @@
 })(this, function () {
   const MILESTONES = [1, 5, 15, 30, 60];
   const MIN_REPORT_S = 5;
+  const REPORT_AT_S = [15, 30, 60];
+  const REPORT_EVERY_S = 300;
+
+  // When the n-th report while watching is due, in seconds watched on the channel.
+  function reportDue(n) {
+    const last = REPORT_AT_S.length - 1;
+    return n <= last ? REPORT_AT_S[n] : REPORT_AT_S[last] + REPORT_EVERY_S * (n - last);
+  }
 
   class WatchTimer {
     constructor(page, track) {
@@ -28,6 +38,7 @@
       this.reported = 0;
       this.reportedSound = 0;
       this.passed = [];
+      this.reports = 0;
     }
 
     // The channel now on (null: nothing playing). Switching reports the one before.
@@ -48,6 +59,10 @@
           this.passed.push(minutes);
           this.track('watching', { channel: this.channel, minutes, page: this.page });
         }
+      }
+      if (this.seconds >= reportDue(this.reports)) {
+        while (this.seconds >= reportDue(this.reports)) this.reports += 1;
+        this.flush();
       }
     }
 
@@ -70,5 +85,5 @@
     win.addEventListener('pagehide', () => timer.flush());
   }
 
-  return { WatchTimer, attach, MILESTONES, MIN_REPORT_S };
+  return { WatchTimer, attach, MILESTONES, MIN_REPORT_S, REPORT_AT_S, REPORT_EVERY_S };
 });

@@ -8,11 +8,15 @@
   const ONE_VIDEO = /SMART-TV|SmartTV|Tizen|Web0S|webOS|NetCast|HbbTV/i.test(navigator.userAgent);
 
   class LivePlayer {
-    constructor(container, { muted = true, skew = 0, onClip = () => {} } = {}) {
+    // onRefused(kind): the browser refused to start a clip. 'sound': it plays on muted, so the page offers sound again.
+    // 'play': nothing plays (an in-app browser that autoplays nothing) until a tap calls unlock().
+    constructor(container, { muted = true, skew = 0, onClip = () => {}, onRefused = () => {} } = {}) {
       this.container = container;
       this.skew = skew;
       this.muted = muted;
       this.onClip = onClip;
+      this.onRefused = onRefused;
+      this.stopped = false;
       this.channel = null;
       this.generation = 0;
       this.videos = ONE_VIDEO ? [this.makeVideo()] : [this.makeVideo(), this.makeVideo()];
@@ -70,6 +74,43 @@
       this.videos[this.active].muted = muted;
     }
 
+    // Call from inside a tap (a sound or channel button), synchronously. Phones let video start with sound only from a
+    // tap, and an iPhone only the <video> that a tap started: the next clip's <video>, started by the player on its own
+    // when the clip before ends, was refused and the picture stopped. So every <video> is started here: the one on
+    // screen keeps playing, or, stopped, picks up the live moment again; the others are paused again at once, unheard,
+    // and may then start with sound when their turn comes.
+    unlock() {
+      const stopped = this.stopped;
+      this.stopped = false;
+      this.videos.forEach((video, i) => {
+        if (!video.getAttribute('src')) return;
+        video.muted = this.muted;
+        const result = video.play();
+        if (result && typeof result.catch === 'function') result.catch(() => {});
+        const playing = i === this.active && video.classList.contains('on') && !stopped;
+        if (!playing) video.pause();
+      });
+      if (stopped) this.sync();
+    }
+
+    // Plays `video`, and when the browser refuses (above), plays it muted instead or tells the page that a tap is needed.
+    play(video) {
+      const result = video.play();
+      if (!result || typeof result.catch !== 'function') return;  // older browsers: no promise
+      result.catch((error) => {
+        // an AbortError is a pause or a new clip on purpose; only a refusal (NotAllowedError) of the clip on screen counts
+        if (!error || error.name !== 'NotAllowedError' || video !== this.videos[this.active]) return;
+        if (!video.muted) {
+          this.setMuted(true);
+          this.onRefused('sound');
+          this.play(video);
+        } else {
+          this.stopped = true;
+          this.onRefused('play');
+        }
+      });
+    }
+
     // Starts the clip that is on now, from where it is now.
     sync() {
       const generation = ++this.generation;
@@ -120,7 +161,7 @@
 
     show(video) {
       video.muted = this.muted;
-      video.play().catch(() => {});
+      this.play(video);
       video.classList.add('on');
       for (const other of this.videos) if (other !== video) other.classList.remove('on');
     }

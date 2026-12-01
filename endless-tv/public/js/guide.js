@@ -138,6 +138,7 @@
           const when = isNow ? 'now' : airing.end <= now() ? 'earlier' : 'later';
           Analytics.track('guide-show', { channel: channel.id, show: airing.program.title, when });
           state.selected = { channelId: channel.id, start: airing.start };
+          state.player.unlock();  // a tap: the player may start the show picked, with sound if it's on
           renderHero();
           renderGrid();
           updateUrl();
@@ -174,14 +175,31 @@
     $('nowLine').style.left = `calc(200px + (100% - 200px) * ${frac})`;
   }
 
-  // The hero plays muted (browsers only autoplay muted video); the button on it turns the sound on and off.
+  // The hero plays muted (browsers only autoplay muted video). A big "Turn on sound" button sits on it until the viewer
+  // turns the sound on (visitors who had it on watched 39 s on average, those who didn't 7 s), and the small one beside
+  // full screen turns it on and off. Turning it on starts the player inside the tap (player.unlock), which phones require.
   const SOUND_ON = 'M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12';
   const SOUND_OFF = 'M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6';
   function setMuted(muted) {
     state.muted = muted;
     state.player.setMuted(muted);
-    $('muteIcon').setAttribute('d', muted ? SOUND_OFF : SOUND_ON);
-    $('mute').setAttribute('aria-label', muted ? 'Turn on sound' : 'Turn off sound');
+    if (!muted) state.player.unlock();
+    renderSound();
+  }
+
+  function renderSound() {
+    $('muteIcon').setAttribute('d', state.muted ? SOUND_OFF : SOUND_ON);
+    $('mute').setAttribute('aria-label', state.muted ? 'Turn on sound' : 'Turn off sound');
+    // the big button: while the hero plays a channel muted, unless the viewer muted it themselves
+    $('unmute').hidden = !(state.heroPlays && state.muted && !state.mutedByViewer);
+  }
+
+  // The browser refused to start the clip with sound (it plays muted now) or at all: the big button offers it again.
+  function refused(kind) {
+    state.muted = true;
+    state.mutedByViewer = false;
+    renderSound();
+    Analytics.track('playback-refused', { page: 'guide', channel: state.hero && state.hero.channel, kind });
   }
 
   // Full screen for the video (the button beside mute). Older browsers have only the webkit-prefixed calls, without promises.
@@ -245,6 +263,8 @@
     const cover = $('cover');
     const note = $('screenNote');
     $('mute').hidden = !(live && clips);
+    state.heroPlays = Boolean(live && clips);
+    renderSound();
     $('fs').hidden = !(live && clips) || !canFullscreen();
     if (live && clips) {
       cover.hidden = true;
@@ -286,13 +306,18 @@
     renderHero();
   }
 
-  state.player = new LivePlayer($('player'), { muted: true, onClip: renderNowPlaying });
+  state.player = new LivePlayer($('player'), { muted: true, onClip: renderNowPlaying, onRefused: refused });
   // time watched in the guide's own player, while a channel plays there and the page is in view (watchtime.js)
   state.timer = new Watchtime.WatchTimer('guide', (name, data) => Analytics.track(name, data));
   Watchtime.attach(state.timer, window, { playing: () => state.player.playing, sound: () => !state.muted }, 5);
   $('mute').addEventListener('click', () => {
+    state.mutedByViewer = !state.muted;  // muting it themselves: the big button stays away
     setMuted(!state.muted);
-    Analytics.track('sound', { page: 'guide', channel: state.hero && state.hero.channel, on: !state.muted });
+    Analytics.track('sound', { page: 'guide', channel: state.hero && state.hero.channel, on: !state.muted, from: 'icon' });
+  });
+  $('unmute').addEventListener('click', () => {
+    setMuted(false);
+    Analytics.track('sound', { page: 'guide', channel: state.hero && state.hero.channel, on: true, from: 'button' });
   });
   $('fs').addEventListener('click', () => {
     if (!fullscreenElement()) Analytics.track('fullscreen', { page: 'guide', channel: state.hero && state.hero.channel });

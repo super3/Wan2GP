@@ -8,14 +8,17 @@
 //   guide-channel   a channel's logo in the grid channel
 //   watch-now       the guide's Watch button or video   channel, show, from (button / video)
 //   genre-filter    a genre chip                 genre
-//   sound           sound on or off              page, channel, on
+//   sound           sound on or off              page, channel, on, from (the guide: button / icon)
 //   fullscreen      full screen turned on        page, channel
 //   discord         Join our Discord             page
 //   channel-change  channel up / down            from, to, how (button / key)
 //   back-to-guide   the watch page's back arrow  channel
 //   watching        1, 5, 15, 30, 60 minutes watched on one channel in one go   channel, minutes, page
 //   watch-time      time watched since the last report, sent on a channel switch or when the page is hidden or left
-//                   (5 s or more)   channel, seconds, withSound, page   (watchtime.js: on the guide's player and the watch page)
+//                   (5 s or more), and while watching (after 15, 30 and 60 s, then every 5 minutes)
+//                   channel, seconds, withSound, page   (watchtime.js: on the guide's player and the watch page)
+//   playback-refused  the browser refused to start a clip: kind 'sound' (it plays muted instead) or 'play' (nothing
+//                   plays until a tap)   page, channel, kind   (player.js)
 //   my-channels     the header's My channels link   from
 //   waitlist-open   the header's Join waitlist button   from
 //   waitlist-join   the waitlist form sent to Clerk   ok (true / false)

@@ -40,16 +40,30 @@ test('passes each minute milestone once, in one go on a channel', () => {
 test('reports what was watched since the last report, with how much of it had sound', () => {
   const { events, timer: t } = timer();
   t.setChannel('riverside-news');
-  for (let i = 0; i < 6; i++) t.tick(5, true, i >= 4);  // 30 s, the last 10 with sound
-  t.flush();
+  for (let i = 0; i < 5; i++) t.tick(5, true, i >= 3);  // 25 s, the last 10 with sound: one report at 15 s, while watching
+  t.flush();  // the 10 s since
   t.flush();  // nothing new
-  t.tick(5, true, true);
   t.tick(2, true, true);
-  t.flush();
+  t.flush();  // 2 s: too little to report
+  t.tick(3, true, true);  // 30 s on the channel: the next report while watching
   expect(events).toEqual([
-    ['watch-time', { channel: 'riverside-news', seconds: 30, withSound: 10, page: 'watch' }],
-    ['watch-time', { channel: 'riverside-news', seconds: 7, withSound: 7, page: 'watch' }],
+    ['watch-time', { channel: 'riverside-news', seconds: 15, withSound: 0, page: 'watch' }],
+    ['watch-time', { channel: 'riverside-news', seconds: 10, withSound: 10, page: 'watch' }],
+    ['watch-time', { channel: 'riverside-news', seconds: 5, withSound: 5, page: 'watch' }],
   ]);
+});
+
+test('reports while watching too: after 15, 30 and 60 s on a channel, then every 5 minutes', () => {
+  const { events, timer: t } = timer('guide');
+  t.setChannel('laugh-track');
+  for (let i = 0; i < 6 * 12; i++) t.tick(5, true, true);  // 6 minutes
+  expect(events.filter(([name]) => name === 'watch-time').map(([, d]) => d.seconds)).toEqual([15, 15, 30, 300]);
+  t.setChannel('doodle');  // the 5 minutes after the last report... none: it was just sent
+  expect(events.filter(([name]) => name === 'watch-time')).toHaveLength(4);
+  t.tick(65, true, false);  // one long tick passes three report times: one report
+  expect(events.filter(([name]) => name === 'watch-time').slice(4)).toEqual([['watch-time', { channel: 'doodle', seconds: 65, withSound: 0, page: 'guide' }]]);
+  expect(Watchtime.REPORT_AT_S).toEqual([15, 30, 60]);
+  expect(Watchtime.REPORT_EVERY_S).toBe(300);
 });
 
 test('less than MIN_REPORT_S waits for more', () => {

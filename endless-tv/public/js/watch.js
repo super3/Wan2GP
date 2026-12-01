@@ -40,9 +40,10 @@
     renderInfo(player.position);
   }
 
-  // channel up / down by the viewer (a button or an arrow key)
+  // channel up / down by the viewer (a button or an arrow key): a tap, so the player may start the new channel with sound
   function change(step, how) {
     const from = channel() && channel().id;
+    player.unlock();
     tune(state.index + step);
     Analytics.track('channel-change', { from, to: channel() && channel().id, how });
   }
@@ -55,12 +56,25 @@
     Analytics.track('sound', { page: 'watch', channel: channel() && channel().id, on: !state.muted });
   }
 
+  // From a tap: turning the sound on starts the player inside the tap (player.unlock), which phones require.
   function setMuted(muted) {
     state.muted = muted;
     player.setMuted(muted);
-    $('muteIcon').setAttribute('d', muted ? SOUND_OFF : SOUND_ON);
-    $('mute').setAttribute('aria-label', muted ? 'Turn on sound' : 'Turn off sound');
-    $('unmute').hidden = !muted;
+    if (!muted) player.unlock();
+    renderSound();
+  }
+
+  function renderSound() {
+    $('muteIcon').setAttribute('d', state.muted ? SOUND_OFF : SOUND_ON);
+    $('mute').setAttribute('aria-label', state.muted ? 'Turn on sound' : 'Turn off sound');
+    $('unmute').hidden = !state.muted;
+  }
+
+  // The browser refused to start the clip with sound (it plays muted now) or at all: the big button offers it again.
+  function refused(kind) {
+    state.muted = true;
+    renderSound();
+    Analytics.track('playback-refused', { page: 'watch', channel: channel() && channel().id, kind });
   }
 
   async function load() {
@@ -71,7 +85,7 @@
   }
 
   async function start() {
-    player = new LivePlayer($('player'), { muted: true, onClip: renderInfo });
+    player = new LivePlayer($('player'), { muted: true, onClip: renderInfo, onRefused: refused });
     await load();
     const wanted = Api.watchedId(location.search, location.pathname);
     const index = state.channels.findIndex((c) => c.id === wanted);
