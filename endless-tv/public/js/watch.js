@@ -1,5 +1,5 @@
 // The watch page: one channel full screen, live, with channel up/down. The channel is ?ch=<id> (or /watch/<id>).
-/* global Analytics, Api, Live, LivePlayer */
+/* global Analytics, Api, Live, LivePlayer, Watchtime */
 (function () {
   const $ = (id) => document.getElementById(id);
   const SOUND_ON = 'M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12';
@@ -34,7 +34,7 @@
   function tune(index) {
     if (!state.channels.length) return;
     state.index = (index + state.channels.length) % state.channels.length;
-    if (channel().id !== watching.channel) watching = { channel: channel().id, seconds: 0 };
+    timer.setChannel(channel().id);
     history.replaceState(null, '', Api.watchUrl(channel().id));
     player.setChannel(channel());
     renderInfo(player.position);
@@ -47,16 +47,9 @@
     Analytics.track('channel-change', { from, to: channel() && channel().id, how });
   }
 
-  // Minutes watched on the channel tuned in, counted while the page is in view and the channel has something on.
-  const MILESTONES = [1, 5, 15, 30, 60];
-  const TICK_S = 15;
-  let watching = { channel: null, seconds: 0 };
-  setInterval(() => {
-    if (document.hidden || !player || !player.position || !watching.channel) return;
-    watching.seconds += TICK_S;
-    const minutes = watching.seconds / 60;
-    if (MILESTONES.indexOf(minutes) >= 0) Analytics.track('watching', { channel: watching.channel, minutes });
-  }, TICK_S * 1000);
+  // Time watched on the channel tuned in, counted while a clip plays and the page is in view (watchtime.js).
+  const timer = new Watchtime.WatchTimer('watch', (name, data) => Analytics.track(name, data));
+  Watchtime.attach(timer, window, { playing: () => Boolean(player && player.playing), sound: () => !state.muted }, 5);
 
   function trackSound() {
     Analytics.track('sound', { page: 'watch', channel: channel() && channel().id, on: !state.muted });

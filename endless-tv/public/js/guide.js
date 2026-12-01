@@ -1,5 +1,5 @@
 // The guide: the selected program on top (playing live when it is on now), and a two-hour grid of every channel.
-/* global Analytics, Api, Live, LivePlayer */
+/* global Analytics, Api, Live, LivePlayer, Watchtime */
 (function () {
   const WINDOW_MIN = 120;
   const $ = (id) => document.getElementById(id);
@@ -225,8 +225,10 @@
       note.hidden = true;
       $('liveBadge').hidden = !channel.live;  // only a channel that runs live says so
       state.player.setChannel(channel);
+      state.timer.setChannel(channel.id);
     } else {
       state.player.setChannel(null);
+      state.timer.setChannel(null);
       if (channel.poster) cover.src = channel.poster;
       cover.hidden = !channel.poster;
       $('liveBadge').hidden = true;
@@ -254,6 +256,9 @@
   }
 
   state.player = new LivePlayer($('player'), { muted: true, onClip: renderNowPlaying });
+  // time watched in the guide's own player, while a channel plays there and the page is in view (watchtime.js)
+  state.timer = new Watchtime.WatchTimer('guide', (name, data) => Analytics.track(name, data));
+  Watchtime.attach(state.timer, window, { playing: () => state.player.playing, sound: () => !state.muted }, 5);
   $('mute').addEventListener('click', () => {
     setMuted(!state.muted);
     Analytics.track('sound', { page: 'guide', channel: state.hero && state.hero.channel, on: !state.muted });

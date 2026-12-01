@@ -13,7 +13,9 @@
 //   discord         Join our Discord             page
 //   channel-change  channel up / down            from, to, how (button / key)
 //   back-to-guide   the watch page's back arrow  channel
-//   watching        1, 5, 15, 30, 60 minutes watched on one channel (the page in view)   channel, minutes
+//   watching        1, 5, 15, 30, 60 minutes watched on one channel in one go   channel, minutes, page
+//   watch-time      time watched since the last report, sent on a channel switch or when the page is hidden or left
+//                   (5 s or more)   channel, seconds, withSound, page   (watchtime.js: on the guide's player and the watch page)
 //   my-channels     the header's My channels link   from
 //   waitlist-open   the header's Join waitlist button   from
 //   waitlist-join   the waitlist form sent to Clerk   ok (true / false)

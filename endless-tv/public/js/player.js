@@ -26,6 +26,12 @@
       });
     }
 
+    // Whether a clip is playing now (not paused, loading or between clips): what watch time counts.
+    get playing() {
+      const video = this.videos[this.active];
+      return Boolean(this.channel) && !video.paused && video.readyState >= 2;
+    }
+
     makeVideo() {
       const video = document.createElement('video');
       video.muted = true;
