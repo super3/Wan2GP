@@ -47,5 +47,26 @@
     return last && last !== 'watch' && last !== 'watch.html' ? decodeURIComponent(last) : '';
   }
 
-  return { RAILWAY, base, resolve, channels, watchUrl, watchedId };
+  function param(search, name) {
+    const match = new RegExp(`[?&]${name}=([^&#]*)`).exec(search || '');
+    return match ? decodeURIComponent(match[1].replace(/\+/g, ' ')) : '';
+  }
+
+  // A link to the guide as the viewer left it: the channel picked (ch), the airing if it's a later one (at: its start, to
+  // the minute in UTC), and the genre filter unless it's All.
+  function guideUrl(pick) {
+    const parts = [];
+    if (pick.channel) parts.push(`ch=${encodeURIComponent(pick.channel)}`);
+    if (pick.at) parts.push(`at=${new Date(pick.at).toISOString().slice(0, 16)}Z`);
+    if (pick.genre && pick.genre !== 'All') parts.push(`genre=${encodeURIComponent(pick.genre)}`);
+    return parts.length ? `/?${parts.join('&')}` : '/';
+  }
+
+  // What a guide link picked: { channel, at (ms, or null), genre }.
+  function guidePick(search) {
+    const at = Date.parse(param(search, 'at'));
+    return { channel: param(search, 'ch'), at: Number.isFinite(at) ? at : null, genre: param(search, 'genre') };
+  }
+
+  return { RAILWAY, base, resolve, channels, watchUrl, watchedId, guideUrl, guidePick };
 });

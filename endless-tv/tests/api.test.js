@@ -57,3 +57,21 @@ test('a watch link names its channel in the query, and the watch page reads it b
   expect(Api.watchedId('', '/watch.html')).toBe('');
   expect(Api.watchedId(undefined, undefined)).toBe('');
 });
+
+test('a guide link names the channel picked, a later airing\'s start (to the minute, UTC) and the genre filter', () => {
+  expect(Api.guideUrl({})).toBe('/');
+  expect(Api.guideUrl({ genre: 'All' })).toBe('/');
+  expect(Api.guideUrl({ channel: 'doodle' })).toBe('/?ch=doodle');
+  expect(Api.guideUrl({ channel: 'laugh-track', at: Date.UTC(2026, 11, 1, 21, 0, 30), genre: 'Slow TV' }))
+    .toBe('/?ch=laugh-track&at=2026-12-01T21:00Z&genre=Slow%20TV');
+  expect(Api.guideUrl({ genre: 'Comedy' })).toBe('/?genre=Comedy');
+});
+
+test('a guide link reads back as the same pick', () => {
+  expect(Api.guidePick('?ch=laugh-track&at=2026-12-01T21:00Z&genre=Slow%20TV'))
+    .toEqual({ channel: 'laugh-track', at: Date.UTC(2026, 11, 1, 21, 0), genre: 'Slow TV' });
+  expect(Api.guidePick('?ch=doodle')).toEqual({ channel: 'doodle', at: null, genre: '' });
+  expect(Api.guidePick('?at=not-a-time&genre=Slow+TV')).toEqual({ channel: '', at: null, genre: 'Slow TV' });
+  expect(Api.guidePick('')).toEqual({ channel: '', at: null, genre: '' });
+  expect(Api.guidePick(undefined)).toEqual({ channel: '', at: null, genre: '' });
+});

@@ -16,7 +16,7 @@
     for (const child of children) node.appendChild(child);
   };
 
-  const state = { channels: [], skew: 0, filter: 'All', selected: null, player: null, muted: true };
+  const state = { channels: [], skew: 0, filter: 'All', selected: null, player: null, muted: true, pick: Api.guidePick(location.search) };
   const now = () => Date.now() + state.skew;
 
   async function load() {
@@ -47,6 +47,30 @@
     return channel ? { channel, airing: Live.onNow(channel, t) } : null;
   }
 
+  // The guide's link says what the viewer picked (Api.guideUrl), so it can be shared. Only a pick goes in it: the first
+  // channel, shown when nothing is picked, doesn't.
+  function updateUrl() {
+    const sel = state.selected && selection();
+    const pick = { genre: state.filter };
+    if (sel) {
+      pick.channel = sel.channel.id;
+      if (sel.airing.start > now()) pick.at = sel.airing.start;
+    }
+    const url = Api.guideUrl(pick);
+    if (url !== location.pathname + location.search) history.replaceState(null, '', url);
+  }
+
+  // A shared link's pick: its genre filter, and its channel's airing at `at` or, when that has ended (or there is no `at`),
+  // what's on the channel now.
+  function applyPick(pick) {
+    if (pick.genre && genres().indexOf(pick.genre) >= 0) state.filter = pick.genre;
+    const channel = state.channels.find((c) => c.id === pick.channel);
+    if (!channel) return;
+    const t = now();
+    const airing = (pick.at && pick.at > t && Live.airings(channel, pick.at, pick.at + 1)[0]) || Live.onNow(channel, t);
+    state.selected = { channelId: channel.id, start: airing.start };
+  }
+
   function renderFilters() {
     const box = $('filters');
     fill(box, genres().map((label) => {
@@ -58,6 +82,7 @@
         state.filter = label;
         renderFilters();
         renderGrid();
+        updateUrl();
       });
       return chip;
     }));
@@ -115,6 +140,7 @@
           state.selected = { channelId: channel.id, start: airing.start };
           renderHero();
           renderGrid();
+          updateUrl();
         });
         lane.append(cell);
       }
@@ -250,6 +276,11 @@
     $('hero').hidden = empty;
     $('guide').hidden = empty;
     if (empty) return;
+    if (state.pick) {  // a shared link, once the channels are known; an ended airing or unknown channel is dropped from it
+      applyPick(state.pick);
+      state.pick = null;
+      updateUrl();
+    }
     renderFilters();
     renderGrid();
     renderHero();
