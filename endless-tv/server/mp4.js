@@ -66,4 +66,4 @@ async function mp4Duration(file) {
   }
 }
 
-module.exports = { looksLikeMp4, mp4Duration };
+module.exports = { looksLikeMp4, mp4Duration, boxes, readAt };

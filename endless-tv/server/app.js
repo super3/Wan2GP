@@ -7,6 +7,7 @@ const express = require('express');
 const { Store, HttpError } = require('./store');
 const { receive, imageExtension } = require('./upload');
 const { looksLikeMp4, mp4Duration } = require('./mp4');
+const { Fragmenter } = require('./fmp4');
 const { waitlistSummary } = require('./clerk');
 const Api = require('../public/js/api.js');
 
@@ -17,7 +18,7 @@ const CSP = [
   "style-src 'self' https://fonts.googleapis.com",
   'font-src https://fonts.gstatic.com',
   "img-src 'self' data:",
-  "media-src 'self'",
+  "media-src 'self' blob:",  // blob: the players that join clips with Media Source Extensions
   "connect-src 'self' https://gateway.umami.is",
   "object-src 'none'",
   "base-uri 'none'",
@@ -30,6 +31,9 @@ const PAGE_ORIGINS = new Set(['https://sitback.tv', 'https://www.sitback.tv']);
 const pageOrigin = (origin) => PAGE_ORIGINS.has(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin || '');
 
 const mediaUrl = (channel, file) => (file ? `/media/${channel.id}/${file}` : null);
+// A clip in fragments, for the players that join clips without a gap (server/fmp4.js): index.json, init.mp4, <n>.m4s.
+// `f1` versions the cutting, so a change to it gets new URLs past the caches.
+const streamUrl = (channel, file) => `/media/${channel.id}/${file}/f1/`;
 
 // A channel as the public pages see it.
 function publicChannel(channel) {
@@ -45,7 +49,7 @@ function publicChannel(channel) {
     logo: mediaUrl(channel, channel.logo),
     poster: mediaUrl(channel, channel.poster),
     clips: channel.clips.map((clip) => ({
-      id: clip.id, url: mediaUrl(channel, clip.file), duration: clip.duration, title: clip.title, prompt: clip.prompt,
+      id: clip.id, url: mediaUrl(channel, clip.file), stream: streamUrl(channel, clip.file), duration: clip.duration, title: clip.title, prompt: clip.prompt,
       seed: clip.seed, generateS: clip.generateS, run: clip.run, createdAt: clip.createdAt,
     })),
     updatedAt: channel.updatedAt,
@@ -95,6 +99,7 @@ function createApp({ store, token = '', maxUploadBytes = 300e6, persistent = fal
   const auth = requireToken(token);
   const json = express.json({ limit: '1mb' });
   const site = { discord: httpsUrl(discordUrl) };  // what the pages show besides the channels
+  const fragmenter = new Fragmenter();
 
   app.use((req, res, next) => {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Content-Security-Policy': CSP });
@@ -212,6 +217,27 @@ function createApp({ store, token = '', maxUploadBytes = 300e6, persistent = fal
   });
 
   // --- media and pages ---------------------------------------------------------------------------------------------
+  // A clip's fragments (streamUrl), cut from the stored file when asked for. The pages on sitback.tv fetch them, so
+  // those origins may read them; like the files, they never change.
+  app.get('/media/:id/:file/f1/:piece', async (req, res) => {
+    const channel = store.get(channelParam(req));
+    const clip = channel && channel.clips.find((c) => c.file === req.params.file);
+    if (!clip) throw new HttpError(404, 'not found');
+    res.vary('Origin');
+    const origin = req.get('Origin');
+    if (pageOrigin(origin)) res.set('Access-Control-Allow-Origin', origin);
+    const file = path.join(store.mediaDir, channel.id, clip.file);
+    const piece = /^(?:(index)\.json|(init)\.mp4|(\d{1,6})\.m4s)$/.exec(req.params.piece) || [];
+    let body = null;
+    if (piece[1]) body = await fragmenter.index(file);
+    else if (piece[2]) body = await fragmenter.init(file);
+    else if (piece[3]) body = await fragmenter.fragment(file, Number(piece[3]));
+    if (!body) throw new HttpError(404, 'not found');
+    res.set({ 'Cache-Control': 'public, max-age=31536000, immutable', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+    if (piece[1]) res.json(body);
+    else res.type('video/mp4').send(body);
+  });
+
   // Every media file name is new, so browsers and Railway's edge cache may keep them for good. Uploaded files are
   // sandboxed: an SVG opened on its own can't run anything.
   app.use('/media', express.static(store.mediaDir, {

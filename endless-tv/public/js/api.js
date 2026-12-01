@@ -21,7 +21,10 @@
     (data.channels || []).forEach((channel) => {
       channel.logo = absolute(channel.logo);
       channel.poster = absolute(channel.poster);
-      (channel.clips || []).forEach((clip) => { clip.url = absolute(clip.url); });
+      (channel.clips || []).forEach((clip) => {
+        clip.url = absolute(clip.url);
+        clip.stream = absolute(clip.stream);
+      });
     });
     return data;
   }
