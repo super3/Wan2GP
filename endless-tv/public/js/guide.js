@@ -324,7 +324,12 @@
     if (!fullscreenElement()) Analytics.track('fullscreen', { page: 'guide', channel: state.hero && state.hero.channel });
     toggleFullscreen();
   });
-  const watchNow = (from) => () => state.hero && Analytics.track('watch-now', { channel: state.hero.channel, show: state.hero.show, from });
+  // Watch now (the button or the video) opens the watch page with the sound on, as opening a video does elsewhere. Browsers
+  // that allow sound only after a tap on the page itself (iPhones) play it muted there, with the Turn on sound button.
+  const watchNow = (from) => () => {
+    LivePlayer.rememberSound(true);
+    if (state.hero) Analytics.track('watch-now', { channel: state.hero.channel, show: state.hero.show, from });
+  };
   $('watchBtn').addEventListener('click', watchNow('button'));
   $('screen').addEventListener('click', watchNow('video'));
   $('discord').addEventListener('click', () => Analytics.track('discord', { page: 'guide' }));
