@@ -64,7 +64,7 @@ the same pages too. Channel links are `/watch?ch=<id>` because Pages has no rout
 `/watch/<id>` link there.
 
 Link previews (Reddit, iMessage, Slack) don't run scripts, so `/?ch=<id>` would always show the site's card. Each
-channel has its own page instead, `public/<id>/index.html` (`server/share.js`): its name, blurb and picture
+channel has its own page instead, `public/<id>.html`, served at `/<id>` (`server/share.js`): its name, blurb and picture
 (`public/img/share/<id>.jpg`, 1200x630, a frame of the channel), then on to `/?ch=<id>`. After adding a channel or
 changing its name, blurb or picture, run `node tools/share-pages.js` and commit `public/`. A channel without a page
 still works (`public/404.html`, and the Railway app redirects `/<id>`), with the site's card.

@@ -229,8 +229,8 @@ function createApp({ store, token = '', maxUploadBytes = 300e6, persistent = fal
 
   // A channel's own link, /<id> (the guide's address when a channel is picked): on GitHub Pages a page with the channel's
   // link preview (server/share.js) sends the browser on; here the guide is one redirect away, keeping ?at= and ?genre=.
-  // Those pages (public/<id>/index.html) are never served from here: their script is inline, which this site's CSP blocks.
-  const sharePages = new Set(fs.readdirSync(PUBLIC_DIR).filter((name) => fs.existsSync(path.join(PUBLIC_DIR, name, 'index.html'))));
+  // Those pages (public/<id>.html) are never served from here: their script is inline, which this site's CSP blocks.
+  const sharePages = new Set(fs.readdirSync(PUBLIC_DIR).map((name) => (/^(.+)\.html$/.exec(name) || [])[1]).filter(Api.channelPath));
   app.get('/:id', (req, res, next) => {
     const id = req.params.id;
     if (!Api.channelPath(id) || !(store.get(id) || sharePages.has(id))) return next();

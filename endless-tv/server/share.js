@@ -1,6 +1,6 @@
-// A channel's own page for sitback.tv/<id> (public/<id>/index.html on GitHub Pages, written by tools/share-pages.js). Link
-// previews (Reddit, iMessage, Slack, Discord) run no scripts, so they read this page's title, blurb and picture: the
-// channel's, not the site's. A browser goes straight on to the guide with the channel picked (/?ch=<id>, keeping any ?at=
+// A channel's own page for sitback.tv/<id> (public/<id>.html, which GitHub Pages serves at /<id> with no redirect; written
+// by tools/share-pages.js). Link previews (Reddit, iMessage, Slack, Discord) run no scripts, so they read this page's
+// title, blurb and picture: the channel's, not the site's. A browser goes straight on to the guide with the channel picked (/?ch=<id>, keeping any ?at=
 // and ?genre=). The Railway app answers /<id> itself (app.js).
 const SITE = 'https://sitback.tv';
 
@@ -8,7 +8,7 @@ const attr = (text) => String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '
 
 // channel: { id, name, blurb }; image: the picture's path on the site, e.g. /img/share/drift.jpg?v=1a2b3c4d (1200x630).
 function sharePage(channel, image) {
-  const url = `${SITE}/${channel.id}/`;
+  const url = `${SITE}/${channel.id}`;
   const title = attr(`${channel.name} · SitBack`);
   const description = attr(`${channel.blurb ? `${channel.blurb} ` : ''}Free and on 24/7: just sit back and watch.`);
   return `<!doctype html>

@@ -247,7 +247,7 @@ describe('pages', () => {
     expect((await request(app).get('/laugh-track').expect(302)).headers.location).toBe('/?ch=laugh-track');
     expect((await request(app).get('/laugh-track/?at=2026-12-01T21:00Z&genre=Comedy').expect(302)).headers.location)
       .toBe('/?ch=laugh-track&at=2026-12-01T21:00Z&genre=Comedy');
-    // no such channel here, but sitback.tv has its page (public/drift/index.html): the guide, not that page
+    // no such channel here, but sitback.tv has its page (public/drift.html): the guide, not that page
     expect((await request(app).get('/drift/').expect(302)).headers.location).toBe('/?ch=drift');
     await request(app).get('/no-such-channel').expect(404);
     expect((await request(app).get('/my-channels').expect(200)).text).toContain('id="waitlist"');  // the site's own pages win

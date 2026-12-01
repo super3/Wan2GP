@@ -55,7 +55,7 @@
   // Top-level names that are the site's own pages and folders, so never a channel's link.
   const RESERVED = ['404', 'api', 'css', 'health', 'img', 'index', 'js', 'media', 'my-channels', 'watch'];
 
-  // A channel's own link, /<id>: on sitback.tv a page there (public/<id>/index.html) gives link previews the channel's
+  // A channel's own link, /<id>: on sitback.tv a page there (public/<id>.html) gives link previews the channel's
   // name, blurb and picture, then sends the browser on to /?ch=<id>. '' for an id that can't have one.
   function channelPath(id) {
     return /^[a-z0-9][a-z0-9-]{0,39}$/.test(id || '') && RESERVED.indexOf(id) < 0 ? `/${id}` : '';
