@@ -26,7 +26,7 @@ He built it into one of the largest companies in America.
 His yearly letters to shareholders were read by investors around the world.
 He famously lived in the Omaha house he bought in nineteen fifty-eight.
 Buffett stepped down as chief executive at the end of last year.
-Greg Abel, who worked alongside him for twenty-seven years, now runs the company.
+Greg Abel, his longtime deputy, now runs the company.
 In a tribute, Abel called him the greatest investor of all time.
 Abel says Buffett wanted to be remembered as a teacher.
 Buffett promised long ago to give away nearly all of his fortune.
@@ -38,7 +38,7 @@ It left behind flooded streets, mudslides and many rescues.
 Thousand Oaks recorded more than ten inches of rain in two days.
 Much of the Los Angeles area got two to three inches.
 Crews used helicopters and boats to reach people trapped by floodwaters.
-Five people and a dog were rescued from the Santa Clara River.
+Crews rescued five people and a dog from the Santa Clara River.
 Officials say one person was swept away and is presumed dead.
 The Los Angeles Fire Department answered about thirty-two hundred calls on Tuesday.
 The fire chief warns that soaked hillsides can still slide.
@@ -63,12 +63,12 @@ It says both caught fire overnight in the Strait of Hormuz.
 Iran did not name the ships, and the claim is unconfirmed.
 The U.S. military says the main shipping lanes remain clear of mines.
 It reports hitting an Iranian drone boat that was trying to lay mines.
-Iran closed the strait after U.S. and Israeli attacks in February.
+Iran closed the waterway in February, after U.S. and Israeli attacks.
 Oil prices jumped on Tuesday, with Brent crude rising nearly five percent.
 It settled near ninety-five dollars a barrel.
 North Korean state media has described Kim Jong Un's talks in Beijing.
 Pyongyang says the two leaders agreed to defend their sovereignty and security together.
-Kim called closer ties with China his country's first foreign policy task.
+Kim called better relations with China his top foreign policy priority.
 Chinese President Xi Jinping called for more trade and new cross-border infrastructure.
 Official accounts of the meeting made no mention of North Korea's nuclear weapons.
 Analysts called that silence notable.
@@ -90,7 +90,7 @@ The criticism weighed on chip stocks in early trading.
 Huang testifies in public before the Senate Banking Committee on Thursday.
 Finally, Oxford University Press has chosen its word of the year.
 It's slopaganda, a blend of slop and propaganda.
-Oxford defines it as low-quality propaganda made with generative artificial intelligence,
+Oxford says it means low-quality propaganda made with generative artificial intelligence,
 and spread widely online, especially on social media.
 Its use rose about thirteen hundred percent in the past year.
 It beat doomerism, microdrama and post-literate on the shortlist.
