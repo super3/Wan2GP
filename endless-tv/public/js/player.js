@@ -96,18 +96,20 @@
     // Call from inside a tap (a sound or channel button), synchronously. Phones let video start with sound only from a
     // tap, and an iPhone only the <video> that a tap started: the next clip's <video>, started by the player on its own
     // when the clip before ends, was refused and the picture stopped. So every <video> is started here: the one on
-    // screen keeps playing, or, stopped, picks up the live moment again; the others are paused again at once, unheard,
-    // and may then start with sound when their turn comes.
+    // screen keeps playing, or, stopped, picks up the live moment again; the others are paused again at once, and may
+    // then start with sound when their turn comes. They are started muted: an iPhone plays one video with sound at a
+    // time, and starting another with sound, even for a moment, paused the one on screen (Turn on sound stopped the
+    // picture). A start inside a tap lets a video play with sound later all the same.
     unlock() {
       const stopped = this.stopped;
       this.stopped = false;
       this.videos.forEach((video, i) => {
         if (!video.getAttribute('src')) return;
-        video.muted = this.muted;
+        const onScreen = i === this.active && video.classList.contains('on') && !stopped;
+        video.muted = onScreen ? this.muted : true;
         const result = video.play();
         if (result && typeof result.catch === 'function') result.catch(() => {});
-        const playing = i === this.active && video.classList.contains('on') && !stopped;
-        if (!playing) video.pause();
+        if (!onScreen) video.pause();
       });
       if (stopped) this.sync();
     }
