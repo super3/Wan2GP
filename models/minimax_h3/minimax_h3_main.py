@@ -207,11 +207,12 @@ def _load_transformer(filename, dtype, qkv_splitting=True, qkv_layout="interleav
     if pdd and (int(pdd_num_steps) < 1 or int(pdd_block_size) < 1 or int(pdd_num_steps) % int(pdd_block_size)):
         raise ValueError(f"Invalid MiniMax H3 PDD grid={pdd_num_steps}, block={pdd_block_size}")
     control_layers, control_in_dim = probe_h3_control_module(filenames[1:], checkpoint["time_embed_dim"])
-    dwd_steps = None  # pi-H3 DWD module: the step count its blocks and pixel head were trained for
+    dwd_steps, dwd_schedule = None, None  # pi-H3 DWD module: the step count its blocks and pixel head were trained for, and its schedule
     for path in filenames[1:]:
         state_dict, metadata = quant_router.load_metadata_state_dict(path)
         if "dwd_head.time_table" in state_dict:
-            dwd_steps = int(metadata["num_inference_steps"])
+            from .dwd import pi_h3_schedule
+            dwd_steps, dwd_schedule = int(metadata["num_inference_steps"]), pi_h3_schedule(metadata)
     if veda:
         from .veda.attention import FORMAT as VEDA_FORMAT, VedaAttention, VedaPolicy, read_metadata
         # the predictor among the modules, whatever follows it (PTD's step heads); read_metadata names the file when none is
@@ -253,6 +254,7 @@ def _load_transformer(filename, dtype, qkv_splitting=True, qkv_layout="interleav
     transformer.eval().requires_grad_(False)
     transformer.h3_checkpoint_info = checkpoint
     transformer.dwd_steps = dwd_steps
+    transformer.dwd_schedule = dwd_schedule
     transformer.h3_lora_affine_package = lora_affine_package
     transformer.h3_lora_map_checked = hybrid_ref2va_blocks is None
     transformer.split_linear_modules_map = split_map

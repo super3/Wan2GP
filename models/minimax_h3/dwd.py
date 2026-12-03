@@ -27,15 +27,24 @@ from mmgp import transfer
 
 from .components.sol_decoder import BLOCK, CHUNK_ROWS, EMIT_BYTES, EMIT_TOKEN_BYTES, MiniMaxH3SolDecoder3d, _State
 
-PI_MAX_RAW_T = {2: 0.93, 4: 0.96}  # the first time of the trained schedules, before the flow shift
-PI_FINAL_STEP_SCALE = 0.6  # the last step is this fraction of the others
+PI_MAX_RAW_T = {2: 0.93, 4: 0.96}  # pi-H3 1.0: the first time of the trained schedules, before the flow shift
+PI_FINAL_STEP_SCALE = 0.6  # pi-H3 1.0: the last step is this fraction of the others
 
 
-def pi_h3_sigmas(steps, shift=12.0):
-    """The video sigmas of a pi-H3 student trained for this number of steps: equal steps in unshifted time, a shorter last one."""
-    first = PI_MAX_RAW_T[int(steps)]
-    raw = torch.linspace(first, first * PI_FINAL_STEP_SCALE / (int(steps) - 1 + PI_FINAL_STEP_SCALE), int(steps), dtype=torch.float64)
+def pi_h3_sigmas(steps, shift=12.0, max_raw_t=None, final_step_scale=None):
+    """The video sigmas of a pi-H3 student trained for this number of steps: equal steps in unshifted time, a shorter last one.
+    max_raw_t and final_step_scale are the release's own (pi-H3 1.5: 1.0 and 0.5 for 2 and 4 steps); None takes pi-H3 1.0's."""
+    first = PI_MAX_RAW_T[int(steps)] if max_raw_t is None else float(max_raw_t)
+    scale = PI_FINAL_STEP_SCALE if final_step_scale is None else float(final_step_scale)
+    raw = torch.linspace(first, first * scale / (int(steps) - 1 + scale), int(steps), dtype=torch.float64)
     return (float(shift) * raw / (1.0 + (float(shift) - 1.0) * raw)).tolist()
+
+
+def pi_h3_schedule(metadata):
+    """The schedule a DWD module was trained on, from its metadata (pi-H3 1.5 files carry max_raw_t and final_step_size_scale;
+    1.0 files only max_raw_t): keyword arguments for pi_h3_sigmas."""
+    value = lambda key: float(metadata[key]) if metadata.get(key) not in (None, "") else None  # noqa: E731
+    return {"max_raw_t": value("max_raw_t"), "final_step_scale": value("final_step_size_scale")}
 
 
 class _AdaLN(nn.Module):

@@ -707,7 +707,7 @@ def _refiner_phase_1_sigmas(base_model_type, model_def, inputs):
             return None
     if model_def.get("dwd", 0):
         from .dwd import pi_h3_sigmas
-        return pi_h3_sigmas(steps)
+        return pi_h3_sigmas(steps, **model_def.get("pi_schedule", {}))
     if base_model_type in H3_IMAGE_ARCHITECTURES:
         from .h3_image import h3_image_sigmas
         return h3_image_sigmas(steps)
