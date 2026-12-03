@@ -7,6 +7,7 @@
   // short load between clips, instead of two taking turns.
   const ONE_VIDEO = /SMART-TV|SmartTV|Tizen|Web0S|webOS|NetCast|HbbTV/i.test(navigator.userAgent);
   const SOUND_KEY = 'sitback.sound';
+  const SEEK_WAIT_MS = 3000;
 
   class LivePlayer {
     // onRefused(kind): the browser refused to start a clip. 'sound': it plays on muted, so the page offers sound again.
@@ -162,8 +163,10 @@
       this.load(video, position.clip.url, () => {
         if (generation !== this.generation) return;
         // the loop kept going while the clip loaded
-        video.currentTime = Math.min(position.offset + (this.now() - startedAt) / 1000, Math.max(0, position.clip.duration - 0.05));
-        this.show(video);
+        const at = Math.min(position.offset + (this.now() - startedAt) / 1000, Math.max(0, position.clip.duration - 0.05));
+        this.seek(video, at, () => {
+          if (generation === this.generation) this.show(video);
+        });
       });
       this.preloadNext();
       this.onClip(position);
@@ -178,6 +181,25 @@
       video.src = url;
       video.addEventListener('loadedmetadata', ready, { once: true });
       video.load();
+    }
+
+    // Moves `video` to `time`, then calls done() once that frame is there to show. A video put on screen sooner (it used to
+    // be, at loadedmetadata) shows what it had before the frame: the channel's poster, a still from another clip, or the
+    // last frame of the channel playing before, so picking a show in the guide flashed another show first. A seek that
+    // never reports back (an old TV browser) still ends in done() after SEEK_WAIT_MS.
+    seek(video, time, done) {
+      let finished = false;
+      let timer = null;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        video.removeEventListener('seeked', finish);
+        done();
+      };
+      video.addEventListener('seeked', finish);
+      timer = setTimeout(finish, SEEK_WAIT_MS);
+      video.currentTime = time;
     }
 
     show(video) {
