@@ -941,7 +941,7 @@ class MiniMaxH3Pipeline:
                 raise ValueError(f"This pi-H3 DWD model generates videos in one phase of exactly {self.transformer.dwd_steps} Euler steps on its own schedule, "
                                  "without custom sigmas, step skipping or VAE upsampling")
             shift = 12.0
-            custom_sigmas = [pi_h3_sigmas(sampling_steps, shift)]
+            custom_sigmas = [pi_h3_sigmas(sampling_steps, shift, **(getattr(self.transformer, "dwd_schedule", None) or {}))]
         phase_1_sigmas = (h3_image_sigmas(int(sampling_steps)) if self.h3_image else  # 6 steps: the grid of the output heads; others: the pDMD grid
                           custom_sigmas[0] if custom_sigmas and custom_sigmas[0] is not None else p_h3_image_sigmas(int(sampling_steps)) if self.image_model else VIGGLE_REMAKE_SIGMAS[self.remake_mode] if self.remake_mode
                           else hyperflow_video_sigmas(sampling_steps) if hyperflow_phase_1 else None)
