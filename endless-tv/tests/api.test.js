@@ -68,6 +68,17 @@ test('a guide link names the channel picked, a later airing\'s start (to the min
   // a channel that can't have its own link keeps ch
   expect(Api.guideUrl({ channel: 'watch', genre: 'News' })).toBe('/?ch=watch&genre=News');
   expect(Api.guideUrl({ channel: 'Big News' })).toBe('/?ch=Big%20News');
+  // the tag of the link the viewer came in on stays, last
+  expect(Api.guideUrl({ channel: 'laugh-track', genre: 'Comedy', ref: 'aivideo' })).toBe('/laugh-track?genre=Comedy&ref=aivideo');
+  expect(Api.guideUrl({ ref: 'aivideo' })).toBe('/?ref=aivideo');
+  expect(Api.guideUrl({ channel: 'doodle', ref: '' })).toBe('/doodle');
+});
+
+test("a link's tag is its ref", () => {
+  expect(Api.linkRef('?ch=laugh-track&ref=aivideo')).toBe('aivideo');
+  expect(Api.linkRef('?ref=r%2Faivideo')).toBe('r/aivideo');
+  expect(Api.linkRef('?ch=doodle')).toBe('');
+  expect(Api.linkRef(undefined)).toBe('');
 });
 
 test("a channel's own link is /<id>, except for names the site uses", () => {

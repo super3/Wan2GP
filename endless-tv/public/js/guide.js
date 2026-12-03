@@ -16,7 +16,7 @@
     for (const child of children) node.appendChild(child);
   };
 
-  const state = { channels: [], skew: 0, filter: 'All', selected: null, player: null, muted: !LivePlayer.rememberedSound(), pick: Api.guidePick(location.search, location.pathname) };
+  const state = { channels: [], skew: 0, filter: 'All', selected: null, player: null, muted: !LivePlayer.rememberedSound(), pick: Api.guidePick(location.search, location.pathname), ref: Api.linkRef(location.search) };
   const now = () => Date.now() + state.skew;
 
   async function load() {
@@ -51,7 +51,7 @@
   // channel, shown when nothing is picked, doesn't.
   function updateUrl() {
     const sel = state.selected && selection();
-    const pick = { genre: state.filter };
+    const pick = { genre: state.filter, ref: state.ref };
     if (sel) {
       pick.channel = sel.channel.id;
       if (sel.airing.start > now()) pick.at = sel.airing.start;

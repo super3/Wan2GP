@@ -62,14 +62,22 @@
   }
 
   // A link to the guide as the viewer left it: the channel picked (its own link, else ch), the airing if it's a later one
-  // (at: its start, to the minute in UTC), and the genre filter unless it's All.
+  // (at: its start, to the minute in UTC), the genre filter unless it's All, and the tag of the link they came in on (ref).
   function guideUrl(pick) {
     const parts = [];
     const path = channelPath(pick.channel) || '/';
     if (pick.channel && path === '/') parts.push(`ch=${encodeURIComponent(pick.channel)}`);
     if (pick.at) parts.push(`at=${new Date(pick.at).toISOString().slice(0, 16)}Z`);
     if (pick.genre && pick.genre !== 'All') parts.push(`genre=${encodeURIComponent(pick.genre)}`);
+    if (pick.ref) parts.push(`ref=${encodeURIComponent(pick.ref)}`);
     return parts.length ? `${path}?${parts.join('&')}` : path;
+  }
+
+  // A link's tag, ?ref= (ref=aivideo on the link in a Reddit post), so analytics can count the visits each link brought. The
+  // guide keeps it in its address (guideUrl) while the viewer picks shows: it rewrites the address as soon as it loads, and
+  // the page view that analytics records can come after that.
+  function linkRef(search) {
+    return param(search, 'ref');
   }
 
   // What a guide link picked: { channel (from ch, or the path /<id>), at (ms, or null), genre }.
@@ -80,5 +88,5 @@
     return { channel, at: Number.isFinite(at) ? at : null, genre: param(search, 'genre') };
   }
 
-  return { RAILWAY, base, resolve, channels, watchUrl, watchedId, channelPath, guideUrl, guidePick };
+  return { RAILWAY, base, resolve, channels, watchUrl, watchedId, channelPath, guideUrl, guidePick, linkRef };
 });
