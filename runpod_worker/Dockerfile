@@ -304,6 +304,27 @@ RUN set -e; \
     rm -f /tmp/pc.raw /tmp/pc.out; \
     python3 -c "import runpod, gradio, tomlkit; print('[build] runpod/gradio/tomlkit import OK')" 
 
+# --- the news workflow (runpod_worker/news.py) ---------------------------------
+# Riverside Today's review transcribes every clip with Whisper small.en on the CPU
+# and scores its words against the script. Its own layer, under the same
+# constraints and the same pip check gate, so a whisper release that moves torch
+# or numpy fails the build here instead of at the first news job. The model
+# (~460 MB) is baked in: a news job then needs no network for its review.
+# WITH_NEWS=0 builds without it; a news job then runs its background check only
+# (or fails at once with options.require_speech).
+ARG WITH_NEWS=1
+ENV NEWS_WHISPER_DIR=/opt/whisper
+RUN set -e; \
+    if [ "${WITH_NEWS}" = "1" ]; then \
+      pip install --no-cache-dir -c runpod_worker/constraints.txt openai-whisper==20250625; \
+      pip check > /tmp/pc.raw 2>&1 || true; \
+      grep -vE '^WARNING:|^decord 0\\.6\\.0 is not supported on this platform$' /tmp/pc.raw > /tmp/pc.out || true; \
+      if [ -s /tmp/pc.out ]; then echo '[build] whisper brought dependency conflicts:'; cat /tmp/pc.out; exit 1; fi; \
+      rm -f /tmp/pc.raw /tmp/pc.out; \
+      python3 -c "import whisper; whisper.load_model('small.en', device='cpu', download_root='/opt/whisper'); print('[build] whisper small.en OK')"; \
+      chown -R 1000:1000 /opt/whisper; \
+    fi
+
 # --- the application ---------------------------------------------------------
 # The repo's own Dockerfile deliberately ships NO app code -- it bind-mounts
 # $(pwd):/workspace at run time. A serverless image must carry it.

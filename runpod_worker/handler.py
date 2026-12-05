@@ -83,9 +83,10 @@ else:
     RUNPOD_IMPORT_ERROR = None
 
 from runpod_worker import config as C  # noqa: E402
-from runpod_worker import engine, media_in, media_out, schema  # noqa: E402
+from runpod_worker import engine, media_in, media_out, news, schema  # noqa: E402
 from runpod_worker.errors import (  # noqa: E402
     BACKEND_FATAL,
+    BAD_REQUEST,
     GENERATION_CANCELLED,
     GENERATION_FAILED,
     GENERATION_TIMEOUT,
@@ -891,6 +892,8 @@ def run_job(
 
             # ---- validate -------------------------------------------------
             job_input = job.get("input")
+            if isinstance(job_input, Mapping) and job_input.get("workflow") is not None:
+                return _run_workflow(job, job_input, job_id, started, metrics, cancelled)
             requested = C.CONFIG.model_type
             if isinstance(job_input, Mapping) and job_input.get("model_type"):
                 requested = str(job_input["model_type"]).strip()
@@ -1130,6 +1133,79 @@ def run_job(
 
 #: Spec spelling.
 _run = run_job
+
+
+def _run_workflow(
+    job: Mapping[str, Any],
+    job_input: Mapping[str, Any],
+    job_id: str,
+    started: float,
+    metrics: dict[str, Any],
+    cancelled: threading.Event | None,
+) -> dict[str, Any]:
+    """A job that is a whole production workflow rather than one generation.
+
+    ``workflow: "news"`` renders a Riverside Today segment (``runpod_worker/news.py``): many
+    H3 Live sessions, a review of every clip and retakes, one delivered object per clip
+    plus ``results.json``. Runs inside :func:`run_job`'s error handling and cleanup."""
+    workflow = job_input.get("workflow")
+    if workflow != "news":
+        raise WorkerError(BAD_REQUEST, f"unknown workflow {workflow!r}", details=["known: ['news']"])
+    model_type = C.CONFIG.model_type
+    if not schema.is_fl2va(model_type):
+        raise WorkerError(BAD_REQUEST, f"the news workflow needs an FL2VA endpoint; this one runs {model_type!r}")
+    req = news.parse_request(job_input)
+    runtime = job_input.get("runtime") or {}
+    budget_s = schema._resolve_budget(runtime.get("timeout_s") if isinstance(runtime, Mapping) else None,
+                                      C.CONFIG, req.warnings)
+    stills = media_in.materialize_images(req.stills, job_id=job_id, cfg=C.CONFIG)
+    metrics["validate_ms"] = int((time.monotonic() - started) * 1000)
+    LOG.info("news_validated", clips=len(req.items), date=req.date, rotate=req.options["rotate"],
+             budget_s=budget_s, warnings=req.warnings)
+
+    def emit(payload: Mapping[str, Any]) -> None:
+        _progress(job, payload)
+
+    work_dir = media_in.job_dir_for(job_id) / "news"
+    results, chosen = news.run_job(
+        req, stills, model_type=model_type, run=engine.run, work_dir=work_dir, budget_s=budget_s,
+        progress=emit, cancelled=(cancelled.is_set if cancelled is not None else (lambda: False)),
+        emit_progress=emit, cancel_check=(cancelled.is_set if cancelled is not None else None),
+    )
+    metrics["generate_s"] = results["summary"]["wall_s"]
+    upload_started = time.monotonic()
+    clips = {}
+    for name, path in chosen.items():
+        clips[name] = media_out.deliver(
+            Path(path), key=media_out.object_key(f"{job_id}_{name}", ".mp4", model_type=model_type),
+            request_opts=req.output, cfg=C.CONFIG, job_id=job_id, model_type=model_type,
+        )
+    report = media_out.deliver(
+        work_dir / "results.json", key=media_out.object_key(f"{job_id}_results", ".json", model_type=model_type),
+        request_opts={**req.output, "content_type": "application/json"}, cfg=C.CONFIG, job_id=job_id,
+        model_type=model_type, probe=False,
+    )
+    metrics["upload_s"] = round(time.monotonic() - upload_started, 2)
+    metrics["total_s"] = round(time.monotonic() - started, 2)
+    metrics.update(_engine_stats())
+    reset_failure_counter()
+    complete = len(chosen) == len(req.items) and not results["summary"]["still_failing"]
+    LOG.info("news_completed", clips=len(chosen), still_failing=results["summary"]["still_failing"][:20])
+    return {
+        "status": "completed",
+        "workflow": "news",
+        "model_type": model_type,
+        "date": req.date,
+        "complete": complete,
+        "summary": results["summary"],
+        "clips": {name: {**clips[name], "tone": results["clips"][name]["tone"],
+                         "chosen": results["clips"][name].get("chosen")} for name in clips},
+        "results": report,
+        "warnings": req.warnings + ([f"stopped early: {results['stopped']}"] if results.get("stopped") else [])
+        + ([f"speech check unavailable: {results['speech_error']}"] if results.get("speech_error") else []),
+        "metrics": dict(metrics),
+        "worker_id": WORKER_ID,
+    }
 
 
 def _success_response(

@@ -1323,6 +1323,28 @@ def materialize(media: Mapping[str, Any] | None, *, job_id: str, cfg=None) -> Ma
     return result
 
 
+def materialize_images(images: Mapping[str, Any], *, job_id: str, cfg=None) -> dict[str, str]:
+    """Materialize named still images (not WanGP attachments: the news job's anchor stills)
+    under ``<JOB_ROOT>/<job_id>/in``, with the same sources, sniffing and budgets as
+    :func:`materialize`. ``images`` maps a name (``[a-z0-9_]``) to a media spec; returns
+    name -> absolute path. Every file must be an image."""
+    cfg = cfg or C.CONFIG
+    if not isinstance(images, Mapping):
+        raise WorkerError(BAD_REQUEST, "the stills must be an object of name -> media")
+    input_dir = job_dir_for(job_id) / "in"
+    input_dir.mkdir(parents=True, exist_ok=True)
+    budget = _Budget(cfg.b64_in_max, cfg.media_total_max)
+    warnings: list[str] = []
+    out: dict[str, str] = {}
+    for name in sorted(images):
+        if not re.fullmatch(r"[a-z0-9_]{1,32}", str(name)):
+            raise WorkerError(BAD_REQUEST, f"still name {name!r} must be 1-32 of [a-z0-9_]")
+        item = _materialize_one(f"still_{name}", None, images[name], kind="image", input_dir=input_dir,
+                                budget=budget, cfg=cfg, warnings=warnings)
+        out[name] = str(item.path)
+    return out
+
+
 def cleanup(job_id_or_dir: str | os.PathLike[str]) -> bool:
     """Remove a job's scratch dir. Returns True when something was deleted.
 

@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import ast
 import copy
+import functools
 import json
 import math
 import os
@@ -205,6 +206,37 @@ REF2VA_TYPES: frozenset[str] = frozenset({"minimax_h3_ref2va", "minimax_h3_ref2v
 MINIMAX_H3_TYPES: frozenset[str] = FL2VA_TYPES | REF2VA_TYPES
 
 DEFAULT_MODEL_TYPE = "minimax_h3_fl2va_pruned"
+
+_VARIANT_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_.]{0,127}$")
+
+
+@functools.lru_cache(maxsize=256)
+def base_model_type(model_type: str) -> str | None:
+    """The MiniMax H3 architecture ``model_type`` runs on, or None.
+
+    A base type is its own architecture. A finetune (``minimax_h3_fl2va_pruned_pi_dwd_2step``,
+    the Riverside Today model) is a ``defaults/<model_type>.json`` whose ``model.architecture``
+    is a base type: it takes the same settings and media as its base, with its own weights,
+    steps and LoRAs. Anything else (an unknown name, another architecture) is None."""
+    mt = str(model_type or "").strip()
+    if mt in MINIMAX_H3_TYPES:
+        return mt
+    if not _VARIANT_NAME_RE.match(mt):
+        return None
+    try:
+        data = json.loads((_repo_root() / "defaults" / f"{mt}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    arch = (data.get("model") or {}).get("architecture") if isinstance(data, dict) else None
+    return arch if arch in MINIMAX_H3_TYPES else None
+
+
+def is_ref2va(model_type: str) -> bool:
+    return base_model_type(model_type) in REF2VA_TYPES
+
+
+def is_fl2va(model_type: str) -> bool:
+    return base_model_type(model_type) in FL2VA_TYPES
 
 # Keys a caller may never set: they steer WanGP away from the generation path or
 # let a caller name an arbitrary local file. ``mode`` in particular flips
@@ -508,8 +540,18 @@ _MINIMAX_H3_COMMON: dict[str, Any] = {
         "nvfp4_awq": {},
         "gguf_q4_k_m": {},
         "gguf_q2_k": {},
+        "distilled_4b": {},
     },
-    "system_configs2": {"_name": "Video VAE", "_default_label": "Original VAE", "fp8mix": {}},
+    "system_configs2": {
+        "_name": "Video VAE",
+        "_default_label": "Auto",
+        "bf16": {},
+        "fp8mix": {},
+        "int8_convrot": {},
+        "lightvae": {},
+        "lightvae_int8": {},
+        "sol_int8": {},
+    },
     "system_configs3": {
         "_name": "DiT Denoising Priority",
         "_default_label": "Lower VRAM",
@@ -570,7 +612,7 @@ def fallback_model_def(model_type: str) -> dict[str, Any]:
 
     Used when no live session is available. Returns a fresh dict every call.
     """
-    base = _REF2VA_MODEL_DEF if model_type in REF2VA_TYPES else _FL2VA_MODEL_DEF
+    base = _REF2VA_MODEL_DEF if is_ref2va(model_type) else _FL2VA_MODEL_DEF
     out = copy.deepcopy(base)
     out["model_type"] = str(model_type)
     return out
@@ -747,7 +789,7 @@ def _dedupe(text: str) -> str:
 def letters_allowed(model_type: str, model_def: Mapping[str, Any] | None = None) -> dict[str, str]:
     """The legal alphabet for each ``*_prompt_type`` setting of ``model_type``."""
     md: Mapping[str, Any] = model_def or {}
-    variant = "ref2va" if model_type in REF2VA_TYPES else "fl2va"
+    variant = "ref2va" if is_ref2va(model_type) else "fl2va"
     fallback = _FALLBACK_LETTERS[variant]
 
     image = str(md.get("image_prompt_types_allowed") or "") or fallback["image_prompt_type"]
@@ -1274,7 +1316,7 @@ def check_cross_variant(
     md: Mapping[str, Any] = model_def or fallback_model_def(model_type)
     warn = warnings if warnings is not None else []
     legal = letters_allowed(model_type, md)
-    variant = "Ref2VA" if model_type in REF2VA_TYPES else "FL2VA"
+    variant = "Ref2VA" if is_ref2va(model_type) else "FL2VA"
 
     for key in ("image_prompt_type", "video_prompt_type", "audio_prompt_type"):
         value = str(settings.get(key) or "")
@@ -1291,7 +1333,7 @@ def check_cross_variant(
     apt = str(settings.get("audio_prompt_type") or "")
     n_refs = _media_count(media, "image_refs")
 
-    if model_type in FL2VA_TYPES:
+    if is_fl2va(model_type):
         for key in ("video_guide2", "video_guide3", "audio_guide2", "audio_guide3"):
             if media.get(key):
                 raise WorkerError(
@@ -1600,10 +1642,10 @@ def parse(
     ).strip()
     requested = payload.get("model_type")
     mt = str(requested).strip() if requested not in (None, "") else pinned
-    if mt not in MINIMAX_H3_TYPES:
+    if base_model_type(mt) is None:
         raise WorkerError(
             BAD_REQUEST,
-            f"model_type must be one of {sorted(MINIMAX_H3_TYPES)}",
+            f"model_type must be one of {sorted(MINIMAX_H3_TYPES)} or a finetune of one in defaults/",
             details=[f"got {mt!r}"],
         )
     if mt != pinned and not _flag(cfg, "allow_model_switch", "ALLOW_MODEL_SWITCH", "0"):
@@ -1769,9 +1811,17 @@ _DEFAULT_RESOLUTION = "832x480"
 #: worker accepted before. The string can also name ``compilation``,
 #: ``transformer_quantization`` and ``text_encoder_quantization``, which reload
 #: the model per request (and a quantization switch can mean a weight download
-#: on the billed request path) -- those stay refused until someone decides to
-#: expose them.
+#: on the billed request path) -- those are refused, except a quantization that
+#: names the endpoint's own (``WANGP_TRANSFORMER_QUANT`` / ``WANGP_TEXT_ENCODER_QUANT``):
+#: that changes nothing, and lets the production render settings (which pin
+#: ``transformer_quantization='bf16', text_encoder_quantization='bf16'``) run as they are
+#: on an endpoint set up for BF16.
 OVERRIDE_NAMES_ALLOWED: frozenset[str] = frozenset({"attention_mode", "memory_profile"})
+#: override name -> the env var holding the endpoint's own value (and its default).
+OVERRIDE_NAMES_IF_ENDPOINTS: dict[str, tuple[str, str]] = {
+    "transformer_quantization": ("WANGP_TRANSFORMER_QUANT", "int8"),
+    "text_encoder_quantization": ("WANGP_TEXT_ENCODER_QUANT", "int8"),
+}
 
 
 def _validate_overrides(user: Mapping[str, Any]) -> None:
@@ -1793,8 +1843,7 @@ def _validate_overrides(user: Mapping[str, Any]) -> None:
         if not isinstance(call, ast.Call) or call.args or any(kw.arg is None for kw in call.keywords):
             raise SyntaxError
         names = [kw.arg for kw in call.keywords]
-        for kw in call.keywords:
-            ast.literal_eval(kw.value)
+        values = {kw.arg: ast.literal_eval(kw.value) for kw in call.keywords}
         if len(set(names)) < len(names):
             raise SyntaxError
     except (SyntaxError, ValueError):
@@ -1804,12 +1853,20 @@ def _validate_overrides(user: Mapping[str, Any]) -> None:
             "such as \"attention_mode='sol'\"",
             details=[f"got {text!r}"],
         ) from None
-    refused = sorted(set(names) - OVERRIDE_NAMES_ALLOWED)
+    refused = sorted(
+        name for name in set(names) - OVERRIDE_NAMES_ALLOWED
+        if name not in OVERRIDE_NAMES_IF_ENDPOINTS
+        or str(values[name]) != os.environ.get(*OVERRIDE_NAMES_IF_ENDPOINTS[name])
+    )
     if refused:
         raise WorkerError(
             INVALID_SETTING,
-            f"settings.overrides may only set {sorted(OVERRIDE_NAMES_ALLOWED)} on this endpoint",
-            details=[f"refused: {refused}"],
+            f"settings.overrides may only set {sorted(OVERRIDE_NAMES_ALLOWED)} on this endpoint, "
+            f"and {sorted(OVERRIDE_NAMES_IF_ENDPOINTS)} only to the endpoint's own value",
+            details=[f"refused: {refused}"] + [
+                f"this endpoint runs {name}={os.environ.get(*OVERRIDE_NAMES_IF_ENDPOINTS[name])!r}"
+                for name in refused if name in OVERRIDE_NAMES_IF_ENDPOINTS
+            ],
         )
 
 

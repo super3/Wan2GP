@@ -86,7 +86,7 @@ Nothing here is legal advice; read `LICENSE.txt` yourself.
 
 | | |
 |---|---|
-| Model | `minimax_h3_fl2va_pruned` by default; `minimax_h3_fl2va`, `minimax_h3_ref2va`, `minimax_h3_ref2va_pruned` are supported, one per endpoint |
+| Model | `minimax_h3_fl2va_pruned` by default; `minimax_h3_fl2va`, `minimax_h3_ref2va`, `minimax_h3_ref2va_pruned` and their finetunes in `defaults/` (such as `minimax_h3_fl2va_pruned_pi_dwd_2step`) are supported, one per endpoint |
 | Input | prompt + optional start/end frames, control video, reference images, audio references — as base64 or `volume://` paths |
 | Output | a muxed `.mp4` with an AAC track, delivered by presigned PUT, your S3 bucket, or base64 under a cap |
 | Concurrency | **Exactly one generation at a time per worker process.** WanGP holds a process-global generation lock and installs a process-global `redirect_stdout` for the whole job, so two jobs in one process is not a tuning question. Jobs are served sequentially by the same warm process; scale with `max_workers`, never with `concurrency_modifier`. |
@@ -96,6 +96,77 @@ Nothing here is legal advice; read `LICENSE.txt` yourself.
 What it deliberately does **not** do: run more than one model per endpoint (a switch costs
 a full `release_model()` + reload), accept arbitrary local paths in `settings`, return a
 container-local file path, or download weights on the clock.
+
+---
+
+## SitBack's production renders
+
+The worker runs the renders behind SitBack's channels. There are two endpoints, one per model, because a model switch costs a full reload.
+
+### Keyframe clips: Doodle, Laugh Track, Drift
+
+Every clip is one ordinary request: MiniMax H3 FL2VA 33B, animating from a start key frame to an end key frame (`image_prompt_type: "SE"`, both images in `media`). The worker accepts the production settings as they are; `tests/test_production.py` holds one request per channel.
+
+| Endpoint variable | Value |
+|---|---|
+| `WANGP_MODEL_TYPE` | `minimax_h3_fl2va` |
+| `WANGP_MODEL_CONFIG` | `,bf16` (the full BF16 video VAE) |
+| `WANGP_TRANSFORMER_QUANT`, `WANGP_TEXT_ENCODER_QUANT` | `bf16` |
+| `WANGP_CLI_ARGS` | `--attention sdpa --profile 2 --verbose 1` |
+| `WANGP_MAX_FRAMES` | `362` (15.08 s) |
+| `WANGP_MAX_BUDGET_S` | `7200`: a 1920x1088 Drift clip at 30 steps takes far longer than a 4-step clip |
+
+| Channel | `profile` | Settings |
+|---|---|---|
+| Doodle, Laugh Track | `Larry v4 ema ckpt600 4 steps` | 1280x704, 362 frames, `custom_settings: {"audio_refinement": "enabled"}` |
+| Drift | none | 1920x1088, 362 frames, 30 steps, start = end still so the clip loops |
+
+`overrides` may name `transformer_quantization` and `text_encoder_quantization` only with the endpoint's own value (here `bf16`): that changes nothing, so the production settings run unedited, and any other value is refused, since it would reload the model and could download weights on the clock.
+
+Clips are independent, so a 2-minute short of 8 shots runs as 8 requests, in parallel across workers.
+
+### Riverside Today: the news workflow
+
+A whole day's segment is one job: `{"input": {"workflow": "news", ...}}`. It does what the pod script `endless-tv-content/news/live/news_render_box.py` does (`runpod_worker/news.py` has the details):
+
+- **Tones (issue #21).** Every line is tagged serious, neutral or light, and the anchor's face follows its tone. A line set without tones is refused.
+- **Stills.** Clips start and end on the warm still only where every clip meeting there is light, and on the neutral still everywhere else.
+- **Sessions.** Runs of clips with the same start and end frames render in one H3 Live session (`plugins/h3_live`).
+- **Review.** Every clip is checked: the background must stay still (drift, flashes, spots), and a Whisper transcript must match the line. Clips that fail are rendered again with another seed, and each clip keeps its best take.
+- **Output.** One object per chosen clip, plus `results.json` with every take's scores, delivered through `volume` or `rp_bucket`. Nothing goes on air from here: the clips are joined, watched and approved first.
+
+```jsonc
+{"input": {
+  "workflow": "news",
+  "lines":   { /* the day's news_lines.json, as it is: opening.Today, body, signoff.Today, tones, date */ },
+  "stills":  {"warm": {"volume": "news/news_anchor_832x480.png"},
+              "neutral": {"volume": "news/news_anchor_neutral_832x480.png"}},
+  "options": {"retries": 2, "only": [], "require_speech": true},
+  "output":  {"mode": "volume"},
+  "runtime": {"timeout_s": 7200}
+}}
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `retries` | 2 | Retakes of a failing clip (0 to 10). |
+| `only` | all | Render just these clips (`news_005`, ...). Their stills follow the clips around them in the airing, so a retake joins its neighbours. |
+| `seed` | 42 | Clip k of take t uses `seed + 1000·t + k`. |
+| `drift_max`, `flash_max`, `spot_max`, `wer_max` | 9, 30, 40, 0.25 | A clip passes when every measure is under its limit. |
+| `require_speech` | false | Fail at once if Whisper is unavailable, instead of reviewing the background only. |
+| `rotate` | false | The rotating resting frames trial (issue #23): `rest_b`, `rest_c` and `rest_d` stills, in the cycle A A A B B C C D D. Off: the resting frames come from rendered clips and soften her face. |
+| `legacy` | false | Render a line set without tones the old way (one still, one expression). |
+
+The response lists every clip with its delivered object, tone and chosen take's scores, plus `summary` (`chosen`, `still_failing`) and `complete` (every clip rendered and passing). A job that runs out of `runtime.timeout_s` stops before its next session and delivers what it has, with a warning.
+
+| Endpoint variable | Value |
+|---|---|
+| `WANGP_MODEL_TYPE` | `minimax_h3_fl2va_pruned_pi_dwd_2step` |
+| `WANGP_CLI_ARGS` | `--attention sage2 --profile 1 --verbose 1` (build with `WITH_SAGE=1`) |
+| `WANGP_MAX_BUDGET_S` | `7200`: 80 clips with their retakes take about 15 to 25 minutes on an RTX PRO 6000 |
+| `WANGP_OUTPUT_CHAIN` | `volume` or `rp_bucket` |
+
+The image bakes in Whisper small.en (`WITH_NEWS=1`, the default; about 460 MB). Stage the stills under the volume's `inputs/` folder.
 
 ---
 
@@ -1287,6 +1358,7 @@ in this repo**; a Ref2VA endpoint runs at 20 steps.
 | `handler.py` | The RunPod entrypoint. `async def handler` → `asyncio.to_thread(run_job)`, fitness checks, `runpod.serverless.start`. |
 | `engine.py` | The only module that imports WanGP, and only inside functions. Session singleton, event drain loop, cancel, weight gate, recycle policy. |
 | `schema.py` | Request validation and settings assembly. No torch, no wgp. |
+| `news.py` | The news workflow: one Riverside Today segment per job (H3 Live sessions, review, retakes). |
 | `media_in.py` | Materializes `b64` / `volume://` / URL inputs to absolute temp paths with sniffed extensions. |
 | `media_out.py` | Output transport chain + ffprobe metadata + idempotency probe. |
 | `config.py` | Env-driven `WorkerConfig`; renders and repairs `wgp_config.json`. |
@@ -1304,5 +1376,5 @@ in this repo**; a Ref2VA endpoint runs at 20 steps.
 | `scripts/install_hooks.py` | Installs `secret_guard.py` as this clone's `pre-commit` hook. `.git/hooks` is not version controlled, so every clone opts in separately. |
 | `webdemo/index.html` | Single-file browser tester for a live endpoint: paste endpoint id + API key, submit, poll, play. No build step and no server — `api.runpod.ai` sends `access-control-allow-origin: *`. The tracked copy keeps `DEFAULT_KEY` empty on purpose. |
 | `webdemo/serve.py` | Serves `webdemo/` over http. Safari and Firefox refuse cross-origin requests from `file://` pages while Chrome allows them, so the same file works or silently does nothing depending on the browser; http has no such special case. |
-| `tests/` | CPU-only test suite: `test_schema.py`, `test_media.py`, `test_wgp_config_drift.py`, `test_handler.py` (end-to-end `run_job` with a stubbed engine), `test_engine.py` (the drain loop with a fake job), `test_obs.py`. No GPU, no torch, no weights, no network. |
+| `tests/` | CPU-only test suite: `test_schema.py`, `test_media.py`, `test_wgp_config_drift.py`, `test_handler.py` (end-to-end `run_job` with a stubbed engine), `test_engine.py` (the drain loop with a fake job), `test_obs.py`, `test_production.py` (SitBack's render settings), `test_news.py` (the news workflow, end to end with a fake H3 Live). No GPU, no torch, no weights, no network. |
 | `../.github/workflows/worker-ci.yml` | The Tier-1 suite plus hadolint, on every PR touching this directory. |
