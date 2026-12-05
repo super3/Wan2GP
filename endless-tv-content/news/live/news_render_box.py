@@ -16,12 +16,11 @@ opening, the body, the Today sign-off), and the anchor's face follows it:
 
 Rotating anchor frames (issue #23, ROTATE=1, a trial): instead of every boundary being an anchor still, boundaries follow
 A, A, A, B, B, C, C, D, D (then A again, a 9-clip cycle of about 46 s): each clip k = 1, 2, ... ends on letter k of the cycle.
-A is the anchor still the tones call for; B, C and D are frames taken from the middle of a clip two clips back (B from clip 1,
-C from clip 3, D from clip 5 of the cycle), picked by pick_frame.py: lips closed, eyes open, not smiling, head near where it
-is in the still, background as in the still. The source clip must have passed review and must not be a light one (its frame
-would carry a smile); failing that, the clip before it, up to three back; failing that, the still. Where both clips meeting at
-a boundary are light, the warm still is used instead. The clips are rendered two at a time, each pair reviewed (and retaken)
-before the next, so a frame is only ever taken from a clip that has passed.
+A is the anchor still the tones call for; B, C and D are three resting frames of the anchor from reviewed clips
+(news_anchor_rest_{b,c,d}_832x480.png: lips closed, eyes open, no smile, hands on the desk, her head a little to her right,
+tilted up, and a little to her left), chosen with pick_frame.py. Where both clips meeting at a boundary are light, the warm
+still is used instead. (Frames taken from the middle of a clip two back, the first plan, were tried on Dec 5: with the tone
+prompts she speaks right through the middle of a clip, and no resting frame was found there.)
 
 1. Warm-up: one clip, to load the model.
 2. Sessions: the clips in order (seed 42), consecutive clips with the same start and end frames in one live session.
@@ -36,7 +35,7 @@ before the next, so a frame is only ever taken from a clip that has passed.
    badness = max(drift / DRIFT_MAX, flash / FLASH_MAX, spot / SPOT_MAX, wer / WER_MAX); a clip passes at badness <= 1.
 4. Retakes: the clips that fail are rendered again with another seed, up to RETRIES times; each clip keeps its best take.
 5. The chosen takes are copied to /root/report/news_NNN.mp4 (all at the end, so nothing is fetched twice), with
-   results.json (every take's scores, every clip's tone and start and end frames, and where each rotating frame came from);
+   results.json (every take's scores, every clip's tone and start and end frames);
    the pod serves /root/report over HTTPS.
 
 ONLY (comma-separated clip names, e.g. news_005,news_013) renders just those clips of the segment, under their own names; their
@@ -55,14 +54,13 @@ import traceback
 import numpy as np
 
 ROOT, REPORT = "/root/Wan2GP", "/root/report"
-TAKES, FRAMES = os.path.join(REPORT, "takes"), os.path.join(REPORT, "frames")
+TAKES = os.path.join(REPORT, "takes")
 CLI = sys.argv[1:]
 MODEL = os.environ.get("MODEL", "minimax_h3_fl2va_pruned_pi_dwd_2step")
 NEWS = os.path.join(ROOT, "endless-tv-content", "news")  # checked out from feature/endless-tv-content (PIH3_FILES_FROM)
 WARM_STILL = os.path.join(NEWS, "live", "news_anchor_832x480.png")  # a closed smile
 NEUTRAL_STILL = os.path.join(NEWS, "live", "news_anchor_neutral_832x480.png")  # lips closed, no smile (a Dec 4 frame)
-PICK = os.path.join(NEWS, "live", "pick_frame.py")
-PICK_PYTHON = "/root/mpvenv/bin/python"  # MediaPipe's own environment (numpy < 2)
+REST = {letter: os.path.join(NEWS, "live", f"news_anchor_rest_{letter.lower()}_832x480.png") for letter in "BCD"}  # ROTATE
 LINES = json.load(open(os.path.join(NEWS, os.environ.get("LINES", "2026-11-30/news_lines.json"))))
 LEGACY = os.environ.get("LEGACY", "0") == "1"
 ROTATE = os.environ.get("ROTATE", "0") == "1"
@@ -70,7 +68,7 @@ RETRIES = int(os.environ.get("RETRIES", "2"))
 DRIFT_MAX, FLASH_MAX, WER_MAX = float(os.environ.get("DRIFT_MAX", "9")), float(os.environ.get("FLASH_MAX", "30")), float(os.environ.get("WER_MAX", "0.25"))
 SPOT_MAX = float(os.environ.get("SPOT_MAX", "40"))  # clean Nov 30 clips peak at 25-27 outside the desk; boats and blobs at 47-115
 ONLY = [name for name in os.environ.get("ONLY", "").split(",") if name]
-CYCLE = "AAABBCCDD"  # boundary b of a run ends clip b; B, C, D first appear at b = 3, 5, 7, each taken from clip b - 2
+CYCLE = "AAABBCCDD"  # the frame at boundary b of a run (the end of its clip b, the start of clip b + 1)
 TONES = ("serious", "neutral", "light")
 FACE = {"serious": "a serious, composed expression, never smiling",
         "neutral": "a calm, neutral expression, without smiling",
@@ -185,66 +183,14 @@ def still_at(clips, j):
     return WARM_STILL if all(t == "light" for t in near) else NEUTRAL_STILL
 
 
-class Frames:
-    """The start and end frame of every clip of the run (items: consecutive airing clips): bound[b] is the frame clip b - 1 of
-    the run ends on and clip b starts on."""
-
-    def __init__(self, clips, items, first):
-        self.clips, self.items, self.first = clips, items, first  # first: the airing index of items[0]
-        self.bound = {}
-        self.picker = None  # the background install of pick_frame.py's environment
-
-    def still(self, b):
-        return still_at(self.clips, self.first + b)
-
-    def warm_boundary(self, b):
-        return self.still(b) == WARM_STILL and not LEGACY
-
-    def resolve(self, b, best):
-        """bound[b]; best: the chosen take of each clip reviewed so far."""
-        if b in self.bound:
-            return self.bound[b]
-        letter = CYCLE[b % len(CYCLE)] if ROTATE else "A"
-        info = {"boundary": b, "letter": letter, "after": self.items[b - 1][0] if b else None}
-        if letter == "A" or self.warm_boundary(b):
-            path = self.still(b)
-            info["frame"] = os.path.basename(path)
-        elif CYCLE[(b - 1) % len(CYCLE)] == letter and self.bound[b - 1] not in (WARM_STILL, NEUTRAL_STILL):
-            prev = self.bound[b - 1]  # the letter's second boundary: the frame its first was given
-            path, info["frame"] = prev, os.path.basename(prev)
-        else:
-            path = self.pick(b, best, info)
-        self.bound[b] = path
-        RESULTS["boundaries"].append(info)
-        say("boundary", info)
-        return path
-
-    def pick(self, b, best, info):
-        """A frame from the middle of a reviewed, non-light clip two to four clips back; the still if there is none."""
-        if self.picker is not None:
-            self.picker.wait()
-            info["picker_install"] = self.picker.returncode
-            self.picker = None
-        tried = []
-        for source in range(b - 3, max(-1, b - 6), -1):  # boundary b ends run clip b - 1; two clips back is b - 3
-            name, _, tone = self.items[source]
-            score = best.get(name)
-            if tone == "light" or not score or not score["ok"]:
-                tried.append({"clip": name, "skipped": "light" if tone == "light" else "not passed"})
-                continue
-            out = os.path.join(FRAMES, f"b{b:03d}_{info['letter']}_{name}.png")
-            try:
-                found = json.loads(subprocess.run([PICK_PYTHON, PICK, os.path.join(TAKES, score["path"]), WARM_STILL, out],
-                                                  capture_output=True, text=True, timeout=300, check=False).stdout.strip().splitlines()[-1])
-            except Exception as error:  # noqa: BLE001 - no picker: the still
-                found = {"frame": None, "why": repr(error)[:200]}
-            tried.append({"clip": name, **found})
-            if found.get("frame") is not None:
-                info.update(frame=os.path.basename(out), source=name, source_frame=found["frame"], tried=tried)
-                return out
-        path = self.still(b)
-        info.update(frame=os.path.basename(path), fallback="no frame passed", tried=tried)
-        return path
+def boundary_frame(clips, first, b):
+    """The frame at boundary b of a run that starts at airing clip `first` (b = 0: the start of its first clip), and a note."""
+    still = still_at(clips, first + b)
+    letter = CYCLE[b % len(CYCLE)] if ROTATE else "A"
+    path = REST[letter] if letter != "A" and still != WARM_STILL else still  # the warm still wins where both clips are light
+    info = {"boundary": b, "letter": letter, "frame": os.path.basename(path)}
+    RESULTS["boundaries"].append(info)
+    return path
 
 
 def run_session(session, live, group, seed, take):
@@ -304,20 +250,14 @@ def render(session, live, speech, batch, best):
 
 def main():
     os.makedirs(TAKES, exist_ok=True)
-    os.makedirs(FRAMES, exist_ok=True)
     os.chdir(ROOT)
     clips = airing()
     items = [clip for clip in clips if not ONLY or clip[0] in ONLY]
     first = clips.index(items[0])
-    if ROTATE and [c[0] for c in clips[first:first + len(items)]] != [c[0] for c in items]:
+    if ROTATE and clips[first:first + len(items)] != items:
         raise SystemExit("ROTATE needs ONLY to be a run of consecutive clips")
     pip = subprocess.Popen(["uv", "pip", "install", "-q", "--python", sys.executable, "openai-whisper"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)  # in the background, while the model loads
-    frames = Frames(clips, items, first)
-    if ROTATE:  # MediaPipe in its own environment, also in the background
-        install = ("uv venv -q -p 3.11 /root/mpvenv && uv pip install -q --python /root/mpvenv/bin/python "
-                   "'mediapipe<0.10.22' opencv-python-headless 'numpy<2'")
-        frames.picker = subprocess.Popen(["bash", "-c", install], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     sys.path[:0] = [ROOT, os.path.join(ROOT, "plugins")]
     from shared.api import init
 
@@ -348,20 +288,20 @@ def main():
     speech = Speech()
     save()
 
-    # 2.-4. the sessions, the review, the retakes: all at once, or two clips at a time when frames come from earlier clips
+    # 2.-4. the sessions, the review, the retakes
     best = {}
+    bounds = [boundary_frame(clips, first, b) for b in range(len(items) + 1)]
+    say("boundaries", {"frames": [os.path.basename(path) for path in bounds]})
 
     def entry(position):
         name, line, tone = items[position]
-        start, end = frames.resolve(position, best), frames.resolve(position + 1, best)
+        start, end = bounds[position], bounds[position + 1]
         RESULTS["clips"][name] = {"line": line, "tone": tone, "start": os.path.basename(start), "end": os.path.basename(end), "takes": []}
         return {"name": name, "line": line, "tone": tone, "position": position, "start": start, "end": end,
                 "prompt": prompt(line, tone, end_warm=end == WARM_STILL)}
 
     try:
-        batches = [list(range(k, min(k + 2, len(items)))) for k in range(0, len(items), 2)] if ROTATE else [list(range(len(items)))]
-        for batch in batches:
-            render(session, live, speech, [entry(position) for position in batch], best)
+        render(session, live, speech, [entry(position) for position in range(len(items))], best)
     except Exception as error:  # noqa: BLE001 - the takes reviewed so far are still delivered
         traceback.print_exc()
         RESULTS["retake_error"] = repr(error)[:400]
@@ -374,7 +314,7 @@ def main():
             shutil.copyfile(os.path.join(TAKES, best[name]["path"]), os.path.join(REPORT, f"{name}.mp4.tmp"))
             os.replace(os.path.join(REPORT, f"{name}.mp4.tmp"), os.path.join(REPORT, f"{name}.mp4"))
     RESULTS["summary"] = {"clips": len(items), "chosen": len(best), "still_failing": [n for n, _, _ in items if n not in best or not best[n]["ok"]],
-                          "rotating_frames": sum(1 for b in RESULTS["boundaries"] if b.get("source"))}
+                          "rest_frames": sum(1 for b in RESULTS["boundaries"] if b["frame"].startswith("news_anchor_rest_"))}
     save()
     say("summary", RESULTS["summary"])
 

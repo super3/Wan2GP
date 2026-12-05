@@ -27,7 +27,10 @@ There are two anchor stills:
 
 Before a segment goes on air, watch its serious stories for her expression, not just the speech.
 
-**Rotating anchor frames (issue #23, a trial, `ROTATE=1`).** Clips normally start and end on a still, which resets the shot every 5 seconds. With `ROTATE=1`, the start and end frames follow a 9-clip cycle instead: still, still, still, B, B, C, C, D, D. B, C and D are frames taken from the middle of a reviewed clip two clips back. `live/pick_frame.py` picks a frame with her lips closed, her eyes open, no smile, and her head near where it is in the still.
+**Rotating anchor frames (issue #23, a trial, `ROTATE=1`).** Clips normally start and end on a still, which resets the shot every 5 seconds. With `ROTATE=1`, the start and end frames follow a 9-clip cycle instead: still, still, still, B, B, C, C, D, D.
+
+- B, C and D are `live/news_anchor_rest_{b,c,d}_832x480.png`: resting frames from reviewed clips. Her lips are closed, her eyes open, no smile, and her hands are on the desk. Her head is a little to her right, tilted up, and a little to her left.
+- `live/pick_frame.py` finds such frames in a clip. Look at a frame before using it.
 
 ### The first script
 
