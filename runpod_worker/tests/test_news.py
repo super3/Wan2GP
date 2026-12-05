@@ -33,13 +33,11 @@ def lines(tones=DEC4_TONES, extra=("neutral",)):
 
 def news_input(**options):
     stills = {"warm": PNG, "neutral": PNG}
-    if options.get("rotate"):
-        stills.update(rest_b=PNG, rest_c=PNG, rest_d=PNG)
     return {"workflow": "news", "lines": lines(), "stills": stills, "options": options, "output": {"mode": "volume"}}
 
 
 def paths():
-    return {name: f"/stills/{name}.png" for name in ("warm", "neutral", "rest_b", "rest_c", "rest_d")}
+    return {name: f"/stills/{name}.png" for name in ("warm", "neutral")}
 
 
 # ---------------------------------------------------------------------------
@@ -49,9 +47,9 @@ def paths():
 
 def test_a_valid_request():
     req = news.parse_request(news_input())
-    assert len(req.clips) == 13 and req.items == req.clips and req.first == 0
+    assert len(req.clips) == 13 and req.items == req.clips
     assert req.clips[0] == ("news_001", "Line number 1.", "light")
-    assert req.options["retries"] == 2 and req.options["rotate"] is False
+    assert req.options["retries"] == 2
     assert set(req.stills) == {"warm", "neutral"}
 
 
@@ -64,7 +62,7 @@ def test_a_valid_request():
     (lambda r: r["stills"].__setitem__("extra", PNG), "unknown stills"),
     (lambda r: r["options"].__setitem__("speed", 2), "unknown options"),
     (lambda r: r["options"].__setitem__("retries", 11), "retries"),
-    (lambda r: r["options"].__setitem__("rotate", "yes"), "true or false"),
+    (lambda r: r["options"].__setitem__("legacy", "yes"), "true or false"),
     (lambda r: r["options"].__setitem__("only", ["news_099"]), "does not have"),
     (lambda r: r.__setitem__("output", {"mode": "base64"}), "one object per clip"),
 ])
@@ -86,13 +84,14 @@ def test_legacy_needs_no_tones_and_no_neutral_still():
     assert "Line number 3." in news.plan(req, paths())[2]["prompt"]
 
 
-def test_rotate_needs_the_rest_frames_and_a_run():
-    request = news_input(rotate=True)
-    request["stills"].pop("rest_c")
-    with pytest.raises(WorkerError, match="rest_c"):
+def test_rotate_is_gone():
+    """The rotating frames trial (issue #23) was dropped: the option and the resting stills are refused."""
+    with pytest.raises(WorkerError, match="unknown options"):
+        news.parse_request(news_input(rotate=True))
+    request = news_input()
+    request["stills"]["rest_b"] = PNG
+    with pytest.raises(WorkerError, match="unknown stills"):
         news.parse_request(request)
-    with pytest.raises(WorkerError, match="run of consecutive clips"):
-        news.parse_request(news_input(rotate=True, only=["news_002", "news_004"]))
 
 
 # ---------------------------------------------------------------------------
@@ -103,14 +102,7 @@ def test_rotate_needs_the_rest_frames_and_a_run():
 def test_tones_choose_the_stills():
     """The warm still only where every clip meeting there is light (issue #21)."""
     req = news.parse_request(news_input())
-    assert news.boundary_frames(req) == ["warm", "warm"] + ["neutral"] * 12  # 13 clips, 14 boundaries
-
-
-def test_rotating_frames_follow_the_dec_4_trial():
-    """The boundaries the Dec 5 trial (issue #23) rendered for clips 1-12 of Dec 4."""
-    req = news.parse_request(news_input(rotate=True, only=[f"news_{i:03d}" for i in range(1, 13)]))
-    assert news.boundary_frames(req) == ["warm", "warm", "neutral", "rest_b", "rest_b", "rest_c", "rest_c", "rest_d", "rest_d",
-                                         "neutral", "neutral", "neutral", "rest_b"]
+    assert news.clip_stills(req) == [("warm", "warm"), ("warm", "neutral")] + [("neutral", "neutral")] * 11
 
 
 def test_a_retake_of_some_clips_joins_its_neighbours():
@@ -293,7 +285,8 @@ def test_a_news_job_end_to_end(newsroom):
     assert clip["transport"] == "volume" and clip["tone"] == "serious" and clip["chosen"]["take"] == 1
     assert (h.volume / "outputs" / clip["key"]).is_file()
     report = json.loads((h.volume / "outputs" / response["results"]["key"]).read_text())
-    assert report["boundaries"][:3] == ["warm", "warm", "neutral"]
+    assert [(report["clips"][n]["start"], report["clips"][n]["end"]) for n in ("news_001", "news_002", "news_003")] == [
+        ("warm", "warm"), ("warm", "neutral"), ("neutral", "neutral")]
     assert [s["clips"] for s in report["sessions"]][-1] == ["news_005"]
 
     first = h.run_calls[0]

@@ -1160,7 +1160,7 @@ def _run_workflow(
                                       C.CONFIG, req.warnings)
     stills = media_in.materialize_images(req.stills, job_id=job_id, cfg=C.CONFIG)
     metrics["validate_ms"] = int((time.monotonic() - started) * 1000)
-    LOG.info("news_validated", clips=len(req.items), date=req.date, rotate=req.options["rotate"],
+    LOG.info("news_validated", clips=len(req.items), date=req.date,
              budget_s=budget_s, warnings=req.warnings)
 
     def emit(payload: Mapping[str, Any]) -> None:

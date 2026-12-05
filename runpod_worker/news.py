@@ -8,9 +8,6 @@ The same render the pod script does (``endless-tv-content/news/live/news_render_
   ``neutral`` is calm and does not smile, ``light`` smiles. Clips start and end on the warm still (a
   closed smile) only where every clip meeting there is light, on the neutral still everywhere else. A
   lines file without tones is refused unless ``options.legacy`` is set.
-* **Rotating frames (issue #23, ``options.rotate``).** Boundaries follow the 9-clip cycle A A A B B C C D D,
-  where A is the still the tones call for and B, C and D are the resting frames ``rest_b`` / ``rest_c`` /
-  ``rest_d``; where every clip meeting at a boundary is light, the warm still wins.
 * **Sessions.** Consecutive clips with the same start and end frames render in one H3 Live session
   (``plugins/h3_live``), seed ``seed + 1000 * take + position``.
 * **Review.** Every clip is scored: background drift, flashes and spots in 16x16 blocks outside the anchor,
@@ -23,9 +20,8 @@ Request (``input``)::
     {"workflow": "news",
      "lines":   {"date": "2026-12-04", "opening": {"Today": [...]}, "body": [...], "signoff": {"Today": [...]},
                  "tones": ["light", ...]},                         # news_lines.json, as it is
-     "stills":  {"warm": <media>, "neutral": <media>,              # rest_b / rest_c / rest_d with rotate
-                 "rest_b": <media>, "rest_c": <media>, "rest_d": <media>},
-     "options": {"rotate": false, "only": ["news_005"], "retries": 2, "seed": 42, "legacy": false,
+     "stills":  {"warm": <media>, "neutral": <media>},
+     "options": {"only": ["news_005"], "retries": 2, "seed": 42, "legacy": false,
                  "drift_max": 9, "flash_max": 30, "spot_max": 40, "wer_max": 0.25, "require_speech": false},
      "output":  {"mode": "volume"},                                # or rp_bucket; one object per clip
      "runtime": {"timeout_s": 3600}}
@@ -50,8 +46,6 @@ TONES = ("serious", "neutral", "light")
 FACE = {"serious": "a serious, composed expression, never smiling",
         "neutral": "a calm, neutral expression, without smiling",
         "light": "a warm, friendly smile"}
-CYCLE = "AAABBCCDD"  # the frame at boundary b of a run (the end of its clip b, the start of clip b + 1)
-REST = {"B": "rest_b", "C": "rest_c", "D": "rest_d"}
 FRAMES, RESOLUTION, FPS = 124, "832x480", 24
 END_S = f"{FRAMES / FPS:.2f}"  # 5.17
 ANCHORS = ("For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n"
@@ -62,7 +56,7 @@ KEEP = ("Continue directly from <Picture 1>, preserving the news anchor, her sho
 STILL_SET = ("The camera never moves or zooms, and nothing in the background moves: the video wall behind her shows a still photograph "
              "of the river, the bridge and the city skyline at dusk.")
 SOUND = "overall_soundscape: Quiet television studio room tone and her clear, close-miked voice.\nnon_diegetic_music: N/A"
-DEFAULTS = {"rotate": False, "only": [], "retries": 2, "seed": 42, "legacy": False, "drift_max": 9.0, "flash_max": 30.0,
+DEFAULTS = {"only": [], "retries": 2, "seed": 42, "legacy": False, "drift_max": 9.0, "flash_max": 30.0,
             "spot_max": 40.0, "wer_max": 0.25, "require_speech": False}
 MAX_CLIPS = 400
 
@@ -88,7 +82,6 @@ def prompt(line: str, tone: str | None = None, end_warm: bool = True) -> str:
 class NewsRequest:
     clips: list[tuple[str, str, str | None]]  # the whole airing: (name, line, tone)
     items: list[tuple[str, str, str | None]]  # the clips to render (all, or options.only)
-    first: int  # the airing index of items[0]
     stills: dict[str, Any]  # name -> media spec
     options: dict[str, Any]
     output: dict[str, Any] = field(default_factory=dict)
@@ -156,18 +149,15 @@ def parse_request(job_input: Mapping[str, Any]) -> NewsRequest:
     if missing:
         raise _bad(f"options.only names clips this airing does not have: {missing[:10]}")
     items = [clip for clip in clips if not only or clip[0] in only]
-    first = clips.index(items[0])
-    if options["rotate"] and clips[first:first + len(items)] != items:
-        raise _bad("options.rotate needs options.only to be a run of consecutive clips (the cycle starts at its first clip)")
 
     stills = job_input.get("stills")
     if not isinstance(stills, Mapping):
-        raise _bad("input.stills must name the anchor stills: warm and neutral (and rest_b, rest_c, rest_d with rotate)")
-    need = {"warm"} | ({"neutral"} if not options["legacy"] else set()) | (set(REST.values()) if options["rotate"] else set())
+        raise _bad("input.stills must name the anchor stills: warm and neutral")
+    need = {"warm"} | ({"neutral"} if not options["legacy"] else set())
     absent = sorted(need - {k for k, v in stills.items() if v})
     if absent:
         raise _bad(f"input.stills is missing {absent}")
-    extra = sorted(set(stills) - {"warm", "neutral", *REST.values()})
+    extra = sorted(set(stills) - {"warm", "neutral"})
     if extra:
         raise _bad(f"unknown stills {extra}")
 
@@ -178,7 +168,7 @@ def parse_request(job_input: Mapping[str, Any]) -> NewsRequest:
     if mode in ("base64", "b64", "inline", "presigned", "put", "presigned_url"):
         raise _bad(f"output mode {mode!r} carries one file; a news job delivers one object per clip",
                    "use volume or rp_bucket (or auto with one of them in WANGP_OUTPUT_CHAIN)")
-    return NewsRequest(clips=clips, items=items, first=first, stills={k: v for k, v in stills.items() if k in need},
+    return NewsRequest(clips=clips, items=items, stills={k: v for k, v in stills.items() if k in need},
                        options=options, output=dict(output), date=lines.get("date") if isinstance(lines.get("date"), str) else None)
 
 
@@ -196,22 +186,22 @@ def still_at(clips: Sequence[tuple[str, str, str | None]], j: int, legacy: bool)
     return "warm" if all(t == "light" for t in near) else "neutral"
 
 
-def boundary_frames(req: NewsRequest) -> list[str]:
-    """The still name at each boundary of the run (len(items) + 1 of them)."""
+def clip_stills(req: NewsRequest) -> list[tuple[str, str]]:
+    """The (start, end) still names of every clip to render, from its place in the airing."""
+    legacy = req.options["legacy"]
     out = []
-    for b in range(len(req.items) + 1):
-        still = still_at(req.clips, req.first + b, req.options["legacy"])
-        letter = CYCLE[b % len(CYCLE)] if req.options["rotate"] else "A"
-        out.append(REST[letter] if letter != "A" and still != "warm" else still)  # the warm still wins where both are light
+    for item in req.items:
+        j = req.clips.index(item)
+        out.append((still_at(req.clips, j, legacy), still_at(req.clips, j + 1, legacy)))
     return out
 
 
 def plan(req: NewsRequest, paths: Mapping[str, str]) -> list[dict[str, Any]]:
     """[{name, line, tone, position, start, end, start_still, end_still, prompt}] in airing order."""
-    bounds = boundary_frames(req)
+    bounds = clip_stills(req)
     items = []
     for position, (name, line, tone) in enumerate(req.items):
-        start, end = bounds[position], bounds[position + 1]
+        start, end = bounds[position]
         items.append({"name": name, "line": line, "tone": tone, "position": position, "start_still": start, "end_still": end,
                       "start": paths[start], "end": paths[end], "prompt": prompt(line, tone, end_warm=end == "warm")})
     return items
@@ -367,7 +357,6 @@ def render(items: Sequence[Mapping[str, Any]], run_session: RunSession, review: 
 
 def new_results(req: NewsRequest, items: Sequence[Mapping[str, Any]], model_type: str) -> dict[str, Any]:
     return {"date": req.date, "model_type": model_type, "options": dict(req.options), "sessions": [], "reviews": [],
-            "boundaries": [items[0]["start_still"]] + [item["end_still"] for item in items] if items else [],
             "clips": {item["name"]: {"line": item["line"], "tone": item["tone"], "start": item["start_still"], "end": item["end_still"],
                                      "takes": []} for item in items}}
 
@@ -491,7 +480,6 @@ def run_job(req: NewsRequest, stills: Mapping[str, str], *, model_type: str, run
             chosen[name] = best[name]["path"]
     results["summary"] = {"clips": len(items), "chosen": len(chosen),
                           "still_failing": [i["name"] for i in items if i["name"] not in best or not best[i["name"]]["ok"]],
-                          "rest_frames": sum(1 for b in results["boundaries"] if b.startswith("rest_")),
                           "wall_s": round(time.monotonic() - started, 1)}
     (work_dir / "results.json").write_text(json.dumps(results, indent=1))
     return results, chosen

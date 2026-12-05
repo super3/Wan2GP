@@ -154,7 +154,6 @@ A whole day's segment is one job: `{"input": {"workflow": "news", ...}}`. It doe
 | `seed` | 42 | Clip k of take t uses `seed + 1000·t + k`. |
 | `drift_max`, `flash_max`, `spot_max`, `wer_max` | 9, 30, 40, 0.25 | A clip passes when every measure is under its limit. |
 | `require_speech` | false | Fail at once if Whisper is unavailable, instead of reviewing the background only. |
-| `rotate` | false | The rotating resting frames trial (issue #23): `rest_b`, `rest_c` and `rest_d` stills, in the cycle A A A B B C C D D. Off: the resting frames come from rendered clips and soften her face. |
 | `legacy` | false | Render a line set without tones the old way (one still, one expression). |
 
 The response lists every clip with its delivered object, tone and chosen take's scores, plus `summary` (`chosen`, `still_failing`) and `complete` (every clip rendered and passing). A job that runs out of `runtime.timeout_s` stops before its next session and delivers what it has, with a warning.
