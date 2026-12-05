@@ -4,6 +4,33 @@ The sources behind the Endless TV channels' clips: scripts, prompts, the code th
 
 ## news/
 
+### Riverside Today, every day
+
+- `riverside_news_YYYY-MM-DD_script.md`: the day's script, with its sources.
+- `YYYY-MM-DD/news_lines.json`: the script as the GPU box reads it. Each line is one clip of about 5 seconds: the Today opening, the body, then the Today sign-off. `tones` gives every line a tone, in the same order.
+- `live/news_render_box.py`: renders a day's lines on a rented GPU and checks every clip (background, and speech against the line). Clips that fail are rendered again.
+
+**The anchor's face follows the story (issue #21).** Every line is tagged when the script is written. The render script refuses a lines file without tones.
+
+| Tone | For | Her face |
+|---|---|---|
+| `serious` | deaths, injuries, disasters, war, attacks, executions, serious crime | serious and composed, never smiling |
+| `neutral` | politics, business, courts, most news | calm and neutral, not smiling |
+| `light` | the welcome, light or happy stories, the sign-off | a warm smile |
+
+Tag a whole story the same way, including its line in the opening's rundown. When in doubt, choose `neutral` over `light`.
+
+There are two anchor stills:
+
+- `live/news_anchor_832x480.png` has a closed smile. Clips start and end on it only where both clips meeting there are light.
+- `live/news_anchor_neutral_832x480.png` has her lips closed and no smile. It is used everywhere else, so a serious story never starts or ends on a smile.
+
+Before a segment goes on air, watch its serious stories for her expression, not just the speech.
+
+**Rotating anchor frames (issue #23, a trial, `ROTATE=1`).** Clips normally start and end on a still, which resets the shot every 5 seconds. With `ROTATE=1`, the start and end frames follow a 9-clip cycle instead: still, still, still, B, B, C, C, D, D. B, C and D are frames taken from the middle of a reviewed clip two clips back. `live/pick_frame.py` picks a frame with her lips closed, her eyes open, no smile, and her head near where it is in the still.
+
+### The first script
+
 `riverside_news_2026-11-25_script.md` is a 10-minute Riverside News script on five of the day's top stories. It airs as Riverside Today (7 am to 7 pm Eastern) or Riverside Tonight: only the opening and the sign-off differ. It's a draft for review, not yet rendered. It is split into 40 clips of 15 seconds, each read by the anchor on the channel's first frame, and has sources and review notes at the end.
 
 `live/` is that script as it renders live, in real time, with the H3 Live plugin (MiniMax H3 FL2VA Pruned pi-H3 DWD 2-Step, 832x480, 124-frame clips of 5.17 seconds that start and end on the anchor still):
