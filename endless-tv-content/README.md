@@ -27,11 +27,6 @@ There are two anchor stills:
 
 Before a segment goes on air, watch its serious stories for her expression, not just the speech.
 
-**Rotating anchor frames (issue #23, a trial, `ROTATE=1`).** Clips normally start and end on a still, which resets the shot every 5 seconds. With `ROTATE=1`, the start and end frames follow a 9-clip cycle instead: still, still, still, B, B, C, C, D, D.
-
-- B, C and D are `live/news_anchor_rest_{b,c,d}_832x480.png`: resting frames from reviewed clips. Her lips are closed, her eyes open, no smile, and her hands are on the desk. Her head is a little to her right, tilted up, and a little to her left.
-- `live/pick_frame.py` finds such frames in a clip. Look at a frame before using it.
-
 ### The first script
 
 `riverside_news_2026-11-25_script.md` is a 10-minute Riverside News script on five of the day's top stories. It airs as Riverside Today (7 am to 7 pm Eastern) or Riverside Tonight: only the opening and the sign-off differ. It's a draft for review, not yet rendered. It is split into 40 clips of 15 seconds, each read by the anchor on the channel's first frame, and has sources and review notes at the end.

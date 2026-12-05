@@ -14,14 +14,6 @@ opening, the body, the Today sign-off), and the anchor's face follows it:
    meeting there are light, the neutral one (news_anchor_neutral_832x480.png) everywhere else, so a serious story never begins
    or ends on a smile. A lines file without tones is refused (LEGACY=1 renders it the old way: one still, one expression).
 
-Rotating anchor frames (issue #23, ROTATE=1, a trial): instead of every boundary being an anchor still, boundaries follow
-A, A, A, B, B, C, C, D, D (then A again, a 9-clip cycle of about 46 s): each clip k = 1, 2, ... ends on letter k of the cycle.
-A is the anchor still the tones call for; B, C and D are three resting frames of the anchor from reviewed clips
-(news_anchor_rest_{b,c,d}_832x480.png: lips closed, eyes open, no smile, hands on the desk, her head a little to her right,
-tilted up, and a little to her left), chosen with pick_frame.py. Where both clips meeting at a boundary are light, the warm
-still is used instead. (Frames taken from the middle of a clip two back, the first plan, were tried on Dec 5: with the tone
-prompts she speaks right through the middle of a clip, and no resting frame was found there.)
-
 1. Warm-up: one clip, to load the model.
 2. Sessions: the clips in order (seed 42), consecutive clips with the same start and end frames in one live session.
 3. Review of every clip:
@@ -39,8 +31,7 @@ prompts she speaks right through the middle of a clip, and no resting frame was 
    the pod serves /root/report over HTTPS.
 
 ONLY (comma-separated clip names, e.g. news_005,news_013) renders just those clips of the segment, under their own names; their
-stills follow the tones of the clips around them in the airing, so a retake joins its neighbours. (With ROTATE, ONLY must be a
-run of clips: the cycle starts at its first clip.)
+stills follow the tones of the clips around them in the airing, so a retake joins its neighbours.
 
     python news_render_box.py --attention sage2 --profile 1 --verbose 1"""
 import json
@@ -60,15 +51,12 @@ MODEL = os.environ.get("MODEL", "minimax_h3_fl2va_pruned_pi_dwd_2step")
 NEWS = os.path.join(ROOT, "endless-tv-content", "news")  # checked out from feature/endless-tv-content (PIH3_FILES_FROM)
 WARM_STILL = os.path.join(NEWS, "live", "news_anchor_832x480.png")  # a closed smile
 NEUTRAL_STILL = os.path.join(NEWS, "live", "news_anchor_neutral_832x480.png")  # lips closed, no smile (a Dec 4 frame)
-REST = {letter: os.path.join(NEWS, "live", f"news_anchor_rest_{letter.lower()}_832x480.png") for letter in "BCD"}  # ROTATE
 LINES = json.load(open(os.path.join(NEWS, os.environ.get("LINES", "2026-11-30/news_lines.json"))))
 LEGACY = os.environ.get("LEGACY", "0") == "1"
-ROTATE = os.environ.get("ROTATE", "0") == "1"
 RETRIES = int(os.environ.get("RETRIES", "2"))
 DRIFT_MAX, FLASH_MAX, WER_MAX = float(os.environ.get("DRIFT_MAX", "9")), float(os.environ.get("FLASH_MAX", "30")), float(os.environ.get("WER_MAX", "0.25"))
 SPOT_MAX = float(os.environ.get("SPOT_MAX", "40"))  # clean Nov 30 clips peak at 25-27 outside the desk; boats and blobs at 47-115
 ONLY = [name for name in os.environ.get("ONLY", "").split(",") if name]
-CYCLE = "AAABBCCDD"  # the frame at boundary b of a run (the end of its clip b, the start of clip b + 1)
 TONES = ("serious", "neutral", "light")
 FACE = {"serious": "a serious, composed expression, never smiling",
         "neutral": "a calm, neutral expression, without smiling",
@@ -82,8 +70,8 @@ KEEP = ("Continue directly from <Picture 1>, preserving the news anchor, her sho
 STILL_SET = ("The camera never moves or zooms, and nothing in the background moves: the video wall behind her shows a still photograph "
              "of the river, the bridge and the city skyline at dusk.")
 SOUND = "overall_soundscape: Quiet television studio room tone and her clear, close-miked voice.\nnon_diegetic_music: N/A"
-RESULTS = {"settings": {"model": MODEL, "legacy": LEGACY, "rotate": ROTATE, "drift_max": DRIFT_MAX, "flash_max": FLASH_MAX, "spot_max": SPOT_MAX,
-                        "wer_max": WER_MAX, "retries": RETRIES, "only": ONLY}, "clips": {}, "boundaries": [], "sessions": []}
+RESULTS = {"settings": {"model": MODEL, "legacy": LEGACY, "drift_max": DRIFT_MAX, "flash_max": FLASH_MAX, "spot_max": SPOT_MAX,
+                        "wer_max": WER_MAX, "retries": RETRIES, "only": ONLY}, "clips": {}, "sessions": []}
 W, H, B = 832, 480, 16
 MASK = np.ones((H // B, W // B), bool)
 MASK[64 // B:(420 + B - 1) // B, 240 // B:(600 + B - 1) // B] = False  # the anchor's box; the rest is background
@@ -183,16 +171,6 @@ def still_at(clips, j):
     return WARM_STILL if all(t == "light" for t in near) else NEUTRAL_STILL
 
 
-def boundary_frame(clips, first, b):
-    """The frame at boundary b of a run that starts at airing clip `first` (b = 0: the start of its first clip), and a note."""
-    still = still_at(clips, first + b)
-    letter = CYCLE[b % len(CYCLE)] if ROTATE else "A"
-    path = REST[letter] if letter != "A" and still != WARM_STILL else still  # the warm still wins where both clips are light
-    info = {"boundary": b, "letter": letter, "frame": os.path.basename(path)}
-    RESULTS["boundaries"].append(info)
-    return path
-
-
 def run_session(session, live, group, seed, take):
     """Renders a group of clips that share their start and end frames in one live session; returns {name: path of this take}."""
     prompts = [item["prompt"] for item in group]
@@ -253,9 +231,6 @@ def main():
     os.chdir(ROOT)
     clips = airing()
     items = [clip for clip in clips if not ONLY or clip[0] in ONLY]
-    first = clips.index(items[0])
-    if ROTATE and clips[first:first + len(items)] != items:
-        raise SystemExit("ROTATE needs ONLY to be a run of consecutive clips")
     pip = subprocess.Popen(["uv", "pip", "install", "-q", "--python", sys.executable, "openai-whisper"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)  # in the background, while the model loads
     sys.path[:0] = [ROOT, os.path.join(ROOT, "plugins")]
@@ -267,7 +242,7 @@ def main():
     from h3_live import live
 
     RESULTS["install_problems"] = live.install(MiniMaxH3Pipeline)
-    say("plan", {"clips": len(items), "date": LINES.get("date"), "rotate": ROTATE, "legacy": LEGACY,
+    say("plan", {"clips": len(items), "date": LINES.get("date"), "legacy": LEGACY,
                  "tones": {t: sum(1 for c in items if c[2] == t) for t in TONES}})
 
     original = MiniMaxH3Pipeline._encode_prompt
@@ -290,12 +265,12 @@ def main():
 
     # 2.-4. the sessions, the review, the retakes
     best = {}
-    bounds = [boundary_frame(clips, first, b) for b in range(len(items) + 1)]
-    say("boundaries", {"frames": [os.path.basename(path) for path in bounds]})
+    bounds = [(still_at(clips, clips.index(item)), still_at(clips, clips.index(item) + 1)) for item in items]
+    say("boundaries", {"frames": [[os.path.basename(path) for path in pair] for pair in bounds]})
 
     def entry(position):
         name, line, tone = items[position]
-        start, end = bounds[position], bounds[position + 1]
+        start, end = bounds[position]
         RESULTS["clips"][name] = {"line": line, "tone": tone, "start": os.path.basename(start), "end": os.path.basename(end), "takes": []}
         return {"name": name, "line": line, "tone": tone, "position": position, "start": start, "end": end,
                 "prompt": prompt(line, tone, end_warm=end == WARM_STILL)}
@@ -313,8 +288,7 @@ def main():
             RESULTS["clips"][name]["chosen"] = best[name]
             shutil.copyfile(os.path.join(TAKES, best[name]["path"]), os.path.join(REPORT, f"{name}.mp4.tmp"))
             os.replace(os.path.join(REPORT, f"{name}.mp4.tmp"), os.path.join(REPORT, f"{name}.mp4"))
-    RESULTS["summary"] = {"clips": len(items), "chosen": len(best), "still_failing": [n for n, _, _ in items if n not in best or not best[n]["ok"]],
-                          "rest_frames": sum(1 for b in RESULTS["boundaries"] if b["frame"].startswith("news_anchor_rest_"))}
+    RESULTS["summary"] = {"clips": len(items), "chosen": len(best), "still_failing": [n for n, _, _ in items if n not in best or not best[n]["ok"]]}
     save()
     say("summary", RESULTS["summary"])
 
