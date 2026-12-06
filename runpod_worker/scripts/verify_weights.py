@@ -321,6 +321,11 @@ def verify_one(
         if settings_path.is_file():
             say(f"  PASS  settings cache warmed in {time.monotonic() - started:.2f}s")
             say(f"        {settings_path}")
+        elif os.access(settings_path.parent if settings_path.parent.is_dir() else module_root(module), os.W_OK):
+            # Writable, yet not written: this WanGP build's API serves the defaults without caching
+            # them on disk, so there is no per-job write to fail.
+            say(f"  WARN  {settings_path} was not created (the API did not cache the defaults); "
+                f"the folder is writable, so nothing will fail per job")
         else:
             # get_default_settings only writes on the miss path (wgp.py:3157-3176);
             # if it is still absent the repo root is not writable.

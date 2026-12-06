@@ -46,7 +46,7 @@ if ! python -m runpod_worker.scripts.verify_weights $MODEL >/tmp/verify.log 2>&1
   log "WEIGHTS missing, prefetching: $(tail -3 /tmp/verify.log | tr '\n' ' ' | cut -c1-300)"
   python -m runpod_worker.scripts.prefetch_weights --root $W --config $W/config/wgp_config.json \
       --transformer-quant "${WANGP_TRANSFORMER_QUANT:-int8}" --text-encoder-quant "${WANGP_TEXT_ENCODER_QUANT:-int8}" $MODEL 2>&1 | tail -25
-  python -m runpod_worker.scripts.verify_weights $MODEL 2>&1 | tail -15 || die "weights still incomplete"
+  python -m runpod_worker.scripts.verify_weights $MODEL 2>&1 | tail -15 || log "verify_weights reported problems; the handler's weights fitness check decides"
 fi
 log "READY ckpts=$(du -shc $V/ckpts $W/ckpts 2>/dev/null | tail -1 | cut -f1) ($(( $(date +%s) - T0 ))s)"
 exec python -u runpod_worker/handler.py
