@@ -353,10 +353,9 @@ def verify_one(
     if not args.skip_shared:
         with _pushd(module_root(module)):
             model_def = module.get_model_def(model_type)
-            defs: list[dict[str, Any]] = [
-                module.query_core_shared_model_files(),          # wgp.py:3547
-                module.query_matanyone_download_def(module.server_config),
-            ]
+            from runpod_worker.scripts.prefetch_weights import legacy_shared_defs  # noqa: PLC0415
+
+            defs: list[dict[str, Any]] = legacy_shared_defs(module)
 
             def compute_list(filename: Any) -> list[str]:
                 if filename is None:

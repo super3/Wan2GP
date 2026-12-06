@@ -388,6 +388,19 @@ def build_plan(module: Any, model_type: str, config_id: str) -> dict[str, Any]:
     }
 
 
+def legacy_shared_defs(module: Any) -> list[dict]:
+    """The core shared assets and MatAnyone, on WanGP builds whose ``download_models`` still pulls them.
+
+    Newer WanGP made them optional assets (``query_global_shared_model_files``, fetched by the feature that uses
+    them), and ``download_models`` no longer touches them, so there they are not needed to run a model."""
+    if not hasattr(module, "query_core_shared_model_files"):
+        return []
+    defs = [module.query_core_shared_model_files()]
+    if hasattr(module, "query_matanyone_download_def"):
+        defs.append(module.query_matanyone_download_def(module.server_config))
+    return defs
+
+
 def shared_download_defs(module: Any, model_type: str, model_def: dict[str, Any]) -> list[dict]:
     """The repo-manifest downloads ``download_models(file_type=0)`` triggers.
 
@@ -399,10 +412,7 @@ def shared_download_defs(module: Any, model_type: str, model_def: dict[str, Any]
     ``has_secondary_model_files_for_status``, so nothing else in this worker
     notices when they are absent. They are also several GB.
     """
-    defs: list[dict[str, Any]] = [
-        module.query_core_shared_model_files(),
-        module.query_matanyone_download_def(module.server_config),
-    ]
+    defs: list[dict[str, Any]] = legacy_shared_defs(module)
 
     def compute_list(filename: Any) -> list[str]:
         # download_models' own local helper, wgp.py:3577-3582.
