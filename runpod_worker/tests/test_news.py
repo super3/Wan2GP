@@ -64,7 +64,8 @@ def test_a_valid_request():
     (lambda r: r["options"].__setitem__("retries", 11), "retries"),
     (lambda r: r["options"].__setitem__("legacy", "yes"), "true or false"),
     (lambda r: r["options"].__setitem__("only", ["news_099"]), "does not have"),
-    (lambda r: r.__setitem__("output", {"mode": "base64"}), "one object per clip"),
+    (lambda r: r.__setitem__("output", {"mode": "presigned"}), "one object per clip"),
+    (lambda r: r.__setitem__("output", {"mode": "base64"}), "at most 4 clips a job"),
 ])
 def test_bad_requests_are_refused(change, words):
     request = news_input()
@@ -73,6 +74,17 @@ def test_bad_requests_are_refused(change, words):
         news.parse_request(request)
     assert excinfo.value.code == BAD_REQUEST
     assert words in excinfo.value.message
+
+
+def test_base64_carries_a_few_clips():
+    """With no volume and no bucket, a segment goes as several small jobs whose clips ride inside the result."""
+    request = news_input(only=["news_002", "news_003", "news_004"])
+    request["output"] = {"mode": "base64"}
+    req = news.parse_request(request)
+    assert [name for name, _, _ in req.items] == ["news_002", "news_003", "news_004"]
+    bounds = news.clip_stills(req)  # the stills still follow each clip's place in the whole airing
+    assert bounds == [news.still_at(req.clips, j, False) and (news.still_at(req.clips, j, False), news.still_at(req.clips, j + 1, False))
+                      for j in (1, 2, 3)]
 
 
 def test_legacy_needs_no_tones_and_no_neutral_still():
@@ -296,6 +308,22 @@ def test_a_news_job_end_to_end(newsroom):
     assert h.run_calls[-1]["seed"] == 1000 + 42 + 4  # take 1 of clip 5
     assert newsroom.live.settings is None  # live mode is switched off after each session
     assert not (h.job_root / "news-1204").exists()  # the job's scratch is cleaned up
+
+
+def test_a_small_news_job_returns_its_clips_inline(newsroom, monkeypatch):
+    request = news_input(only=["news_002", "news_003"])
+    request["output"] = {"mode": "base64"}
+    response = newsroom.h.submit(request, job_id="news-inline")
+    assert response["status"] == "completed", response
+    assert sorted(response["clips"]) == ["news_002", "news_003"]
+    clip = response["clips"]["news_002"]
+    assert clip["transport"] == "base64" and base64.b64decode(clip["data"]) == MP4_BYTES
+    assert response["results"]["transport"] == "inline"
+    assert (response["results"]["data"]["clips"]["news_002"]["start"], response["results"]["data"]["clips"]["news_002"]["end"]) == (
+        "warm", "neutral")
+    monkeypatch.setenv("NEWS_INLINE_MAX_B64", "8")  # the clips together are over the cap: nothing is encoded
+    response = newsroom.h.submit(request, job_id="news-inline-2")
+    assert response["status"] == "error" and response["error_code"] == "output_too_large"
 
 
 def test_a_news_job_on_a_ref2va_endpoint_is_refused(newsroom, monkeypatch):

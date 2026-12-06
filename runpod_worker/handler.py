@@ -1174,17 +1174,26 @@ def _run_workflow(
     )
     metrics["generate_s"] = results["summary"]["wall_s"]
     upload_started = time.monotonic()
+    inline = str(req.output.get("mode") or "").lower() in news.INLINE_MODES
+    if inline:  # every clip inside the result: check the total before encoding any of them
+        total = sum((Path(p).stat().st_size + 2) // 3 * 4 for p in chosen.values())
+        if total > news.inline_max_bytes():
+            raise WorkerError(OUTPUT_TOO_LARGE, f"{len(chosen)} clips are {total} B as base64, over NEWS_INLINE_MAX_B64 "
+                              f"({news.inline_max_bytes()} B)", details=["render fewer clips a job (options.only)"])
     clips = {}
     for name, path in chosen.items():
         clips[name] = media_out.deliver(
             Path(path), key=media_out.object_key(f"{job_id}_{name}", ".mp4", model_type=model_type),
             request_opts=req.output, cfg=C.CONFIG, job_id=job_id, model_type=model_type,
         )
-    report = media_out.deliver(
-        work_dir / "results.json", key=media_out.object_key(f"{job_id}_results", ".json", model_type=model_type),
-        request_opts={**req.output, "content_type": "application/json"}, cfg=C.CONFIG, job_id=job_id,
-        model_type=model_type, probe=False,
-    )
+    if inline:  # the report itself, not a file: a few KB
+        report = {"transport": "inline", "kind": "json", "data": json.loads((work_dir / "results.json").read_text())}
+    else:
+        report = media_out.deliver(
+            work_dir / "results.json", key=media_out.object_key(f"{job_id}_results", ".json", model_type=model_type),
+            request_opts={**req.output, "content_type": "application/json"}, cfg=C.CONFIG, job_id=job_id,
+            model_type=model_type, probe=False,
+        )
     metrics["upload_s"] = round(time.monotonic() - upload_started, 2)
     metrics["total_s"] = round(time.monotonic() - started, 2)
     metrics.update(_engine_stats())

@@ -23,7 +23,7 @@ Request (``input``)::
      "stills":  {"warm": <media>, "neutral": <media>},
      "options": {"only": ["news_005"], "retries": 2, "seed": 42, "legacy": false,
                  "drift_max": 9, "flash_max": 30, "spot_max": 40, "wer_max": 0.25, "require_speech": false},
-     "output":  {"mode": "volume"},                                # or rp_bucket; one object per clip
+     "output":  {"mode": "volume"},                # or rp_bucket; one object per clip; or base64 for a few clips (only)
      "runtime": {"timeout_s": 3600}}
 
 ``<media>`` is any media spec ``input.media`` takes (``{"b64": ...}``, ``{"volume": "news/anchor.png"}``).
@@ -59,6 +59,19 @@ SOUND = "overall_soundscape: Quiet television studio room tone and her clear, cl
 DEFAULTS = {"only": [], "retries": 2, "seed": 42, "legacy": False, "drift_max": 9.0, "flash_max": 30.0,
             "spot_max": 40.0, "wer_max": 0.25, "require_speech": False}
 MAX_CLIPS = 400
+#: base64 output: the clips ride inside the job's result (RunPod caps a result near 10 MB), so a job may carry only a
+#: few; a whole segment is then several jobs, each naming its clips with options.only (stills and tones still follow
+#: each clip's place in the airing). For endpoints with no volume and no bucket.
+INLINE_MODES = ("base64", "b64", "inline")
+
+
+def inline_max_clips() -> int:
+    return max(1, int(os.environ.get("NEWS_INLINE_MAX_CLIPS", "4")))
+
+
+def inline_max_bytes() -> int:
+    """The most base64 characters a news job may return inline, all clips together."""
+    return int(os.environ.get("NEWS_INLINE_MAX_B64", str(8 * 1024 * 1024)))
 
 
 def prompt(line: str, tone: str | None = None, end_warm: bool = True) -> str:
@@ -165,9 +178,13 @@ def parse_request(job_input: Mapping[str, Any]) -> NewsRequest:
     if not isinstance(output, Mapping):
         raise _bad("input.output must be an object")
     mode = str(output.get("mode") or "auto").lower()
-    if mode in ("base64", "b64", "inline", "presigned", "put", "presigned_url"):
+    if mode in ("presigned", "put", "presigned_url"):
         raise _bad(f"output mode {mode!r} carries one file; a news job delivers one object per clip",
                    "use volume or rp_bucket (or auto with one of them in WANGP_OUTPUT_CHAIN)")
+    if mode in INLINE_MODES and len(items) > inline_max_clips():
+        raise _bad(f"output mode {mode!r} returns the clips inside the job's result, at most {inline_max_clips()} clips a job "
+                   f"(this one renders {len(items)})",
+                   "split the segment with options.only, or use volume or rp_bucket")
     return NewsRequest(clips=clips, items=items, stills={k: v for k, v in stills.items() if k in need},
                        options=options, output=dict(output), date=lines.get("date") if isinstance(lines.get("date"), str) else None)
 
