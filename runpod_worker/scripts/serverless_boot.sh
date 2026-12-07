@@ -21,21 +21,30 @@ free -g | head -2; nproc
 if [ -d "$V" ]; then mkdir -p "$V/uv-cache" "$V/whisper" && export UV_CACHE_DIR="$V/uv-cache" UV_LINK_MODE=copy; WH="$V/whisper"
 else log "no network volume at $V: weights go on the container disk"; WH=/opt/whisper; fi
 
-rm -f /etc/apt/sources.list.d/cuda*.list /etc/apt/sources.list.d/nvidia*.list
-APT="-o Acquire::http::Timeout=30 -o Acquire::Retries=3"
-retry apt-get $APT update -qq && retry apt-get $APT install -y -qq --no-install-recommends git ffmpeg build-essential curl ca-certificates libgl1 libglib2.0-0 python3 >/dev/null || die apt
-command -v uv >/dev/null || retry bash -c "curl -LsSf https://astral.sh/uv/install.sh | sh >/dev/null 2>&1" || die uv
+# runpod_worker/salad/Dockerfile bakes the apt packages, the venv and the code: skip the install, and move the code to
+# WANGP_REV when it differs from the baked commit (the dependencies stay as baked).
+BAKED=0; [ -f /opt/venv/.baked ] && BAKED=1 && log "BAKED image (code $(cat $W/.baked_rev 2>/dev/null | cut -c1-8))"
+if [ $BAKED = 0 ]; then
+  rm -f /etc/apt/sources.list.d/cuda*.list /etc/apt/sources.list.d/nvidia*.list
+  APT="-o Acquire::http::Timeout=30 -o Acquire::Retries=3"
+  retry apt-get $APT update -qq && retry apt-get $APT install -y -qq --no-install-recommends git ffmpeg build-essential curl ca-certificates libgl1 libglib2.0-0 python3 >/dev/null || die apt
+  command -v uv >/dev/null || retry bash -c "curl -LsSf https://astral.sh/uv/install.sh | sh >/dev/null 2>&1" || die uv
+fi
 if [ ! -d $W/.git ]; then
   retry git clone -q https://github.com/super3/Wan2GP $W || die clone
   (cd $W && retry git fetch -q origin "$WANGP_REV" && git checkout -q FETCH_HEAD) || die "checkout $WANGP_REV"
+elif [ -n "${WANGP_REV:-}" ] && [ "$(git -C $W rev-parse HEAD)" != "$(git -C $W rev-parse -q --verify "$WANGP_REV^{commit}" 2>/dev/null)" ]; then
+  (cd $W && retry git fetch -q origin "$WANGP_REV" && git checkout -q FETCH_HEAD) || die "checkout $WANGP_REV"
 fi
 cd $W && log "CODE $(git rev-parse --short HEAD) ($(( $(date +%s) - T0 ))s)"
-[ -x /opt/venv/bin/python ] || uv venv -q -p 3.11 /opt/venv || die venv
-retry uv pip install -q torch==2.10.0 torchvision==0.25.0 torchaudio==2.10.0 --index-url https://download.pytorch.org/whl/cu130 || die torch
-retry uv pip install -q -r requirements.txt --index-strategy unsafe-best-match || die requirements
-retry uv pip install -q "triton>=3.6,<3.7" runpod==1.10.0 "hf_transfer>=0.1.9,<1" openai-whisper==20250625 || die worker-deps
-retry uv pip install -q https://github.com/deepbeepmeep/SageAttention/releases/download/v2.2.0-linux.cg1/sageattention-2.2.0+cu130torch2.10.0.cg1-cp311-cp311-linux_x86_64.whl || die sage
-retry uv pip install -q --no-deps https://github.com/deepbeepmeep/WGPKernels/releases/download/v1.5.0/wgpkernels-1.5.0%2Bcu130-py3-none-linux_x86_64.whl || die wgpkernels
+if [ $BAKED = 0 ]; then
+  [ -x /opt/venv/bin/python ] || uv venv -q -p 3.11 /opt/venv || die venv
+  retry uv pip install -q torch==2.10.0 torchvision==0.25.0 torchaudio==2.10.0 --index-url https://download.pytorch.org/whl/cu130 || die torch
+  retry uv pip install -q -r requirements.txt --index-strategy unsafe-best-match || die requirements
+  retry uv pip install -q "triton>=3.6,<3.7" runpod==1.10.0 "hf_transfer>=0.1.9,<1" openai-whisper==20250625 || die worker-deps
+  retry uv pip install -q https://github.com/deepbeepmeep/SageAttention/releases/download/v2.2.0-linux.cg1/sageattention-2.2.0+cu130torch2.10.0.cg1-cp311-cp311-linux_x86_64.whl || die sage
+  retry uv pip install -q --no-deps https://github.com/deepbeepmeep/WGPKernels/releases/download/v1.5.0/wgpkernels-1.5.0%2Bcu130-py3-none-linux_x86_64.whl || die wgpkernels
+fi
 python -c "import torch, runpod, whisper; print('torch', torch.__version__, torch.cuda.get_device_name(0))" || die import
 log "DEPS done ($(( $(date +%s) - T0 ))s)"
 
