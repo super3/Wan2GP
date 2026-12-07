@@ -46,8 +46,12 @@ test('channels() reads the list from the right host', async () => {
 });
 
 test('a watch link names its channel in the query, and the watch page reads it back (or an older /watch/<id> path)', () => {
-  expect(Api.watchUrl('riverside-news')).toBe('/watch?ch=riverside-news');
+  expect(Api.watchUrl('riverside-news')).toBe('/riverside-news');
+  expect(Api.watchUrl('watch')).toBe('/watch?ch=watch');  // a name that can't have its own link
   expect(Api.watchUrl('a b&c')).toBe('/watch?ch=a%20b%26c');
+  expect(Api.watchedId('', '/riverside-news')).toBe('riverside-news');
+  expect(Api.watchedId('?ref=sd', '/drift/')).toBe('drift');
+  expect(Api.watchedId('', '/riverside-news2')).toBe('riverside-news');  // an alias
   expect(Api.watchedId('?ch=riverside-news', '/watch')).toBe('riverside-news');
   expect(Api.watchedId('?x=1&ch=a%20b%26c', '/watch')).toBe('a b&c');
   expect(Api.watchedId('?ch=a+b', '/watch')).toBe('a b');
@@ -61,17 +65,16 @@ test('a watch link names its channel in the query, and the watch page reads it b
 test('a guide link names the channel picked, a later airing\'s start (to the minute, UTC) and the genre filter', () => {
   expect(Api.guideUrl({})).toBe('/');
   expect(Api.guideUrl({ genre: 'All' })).toBe('/');
-  expect(Api.guideUrl({ channel: 'doodle' })).toBe('/doodle');
+  expect(Api.guideUrl({ channel: 'doodle' })).toBe('/?ch=doodle');  // /doodle is its watch page
   expect(Api.guideUrl({ channel: 'laugh-track', at: Date.UTC(2026, 11, 1, 21, 0, 30), genre: 'Slow TV' }))
-    .toBe('/laugh-track?at=2026-12-01T21:00Z&genre=Slow%20TV');
+    .toBe('/?ch=laugh-track&at=2026-12-01T21:00Z&genre=Slow%20TV');
   expect(Api.guideUrl({ genre: 'Comedy' })).toBe('/?genre=Comedy');
-  // a channel that can't have its own link keeps ch
   expect(Api.guideUrl({ channel: 'watch', genre: 'News' })).toBe('/?ch=watch&genre=News');
   expect(Api.guideUrl({ channel: 'Big News' })).toBe('/?ch=Big%20News');
   // the tag of the link the viewer came in on stays, last
-  expect(Api.guideUrl({ channel: 'laugh-track', genre: 'Comedy', ref: 'aivideo' })).toBe('/laugh-track?genre=Comedy&ref=aivideo');
+  expect(Api.guideUrl({ channel: 'laugh-track', genre: 'Comedy', ref: 'aivideo' })).toBe('/?ch=laugh-track&genre=Comedy&ref=aivideo');
   expect(Api.guideUrl({ ref: 'aivideo' })).toBe('/?ref=aivideo');
-  expect(Api.guideUrl({ channel: 'doodle', ref: '' })).toBe('/doodle');
+  expect(Api.guideUrl({ channel: 'doodle', ref: '' })).toBe('/?ch=doodle');
 });
 
 test("a link's tag is its ref", () => {

@@ -31,11 +31,12 @@
     document.title = `${current.name} · SitBack`;
   }
 
-  function tune(index) {
+  // keep: leave the address as it is (the link the viewer came in on, which may be an alias or carry ?ref=)
+  function tune(index, keep) {
     if (!state.channels.length) return;
     state.index = (index + state.channels.length) % state.channels.length;
     timer.setChannel(channel().id);
-    history.replaceState(null, '', Api.watchUrl(channel().id));
+    if (!keep) history.replaceState(null, '', Api.watchUrl(channel().id));
     player.setChannel(channel());
     renderInfo(player.position);
   }
@@ -91,7 +92,7 @@
     await load();
     const wanted = Api.watchedId(location.search, location.pathname);
     const index = state.channels.findIndex((c) => c.id === wanted);
-    tune(index < 0 ? 0 : index);
+    tune(index < 0 ? 0 : index, index >= 0);
     setInterval(async () => {  // new clips
       const id = channel() && channel().id;
       try {

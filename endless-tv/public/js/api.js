@@ -34,17 +34,24 @@
     return resolve(await response.json(), origin);
   }
 
-  // A channel's watch page. A query, not a path, so it works on GitHub Pages, which has no routes.
+  // A channel's watch page: its own link, /<id> (on sitback.tv, public/<id>.html is the watch page with the channel's link
+  // preview; a channel without one yet goes through 404.html), else /watch?ch=<id>.
   function watchUrl(id) {
-    return `/watch?ch=${encodeURIComponent(id)}`;
+    return channelPath(id) || `/watch?ch=${encodeURIComponent(id)}`;
   }
 
-  // The channel a watch page is for: `?ch=` or, from an older link, the last part of the path (/watch/<id>).
+  // Extra links to a channel's watch page, so the visits from one post count apart (sitback.tv/riverside-news2 is the
+  // link in the second Reddit post about Riverside News). tools/share-pages.js writes a page for each.
+  const ALIASES = { 'riverside-news2': 'riverside-news' };
+
+  // The channel a watch page is for: `?ch=`, else the last part of the path (/<id>, an alias, or /watch/<id> from an
+  // older link).
   function watchedId(search, pathname) {
     const match = /[?&]ch=([^&#]*)/.exec(search || '');
     if (match) return decodeURIComponent(match[1].replace(/\+/g, ' '));
-    const last = (pathname || '').split('/').pop();
-    return last && last !== 'watch' && last !== 'watch.html' ? decodeURIComponent(last) : '';
+    const last = (pathname || '').replace(/\/+$/, '').split('/').pop();
+    const id = last && last !== 'watch' && last !== 'watch.html' ? decodeURIComponent(last) : '';
+    return Object.prototype.hasOwnProperty.call(ALIASES, id) ? ALIASES[id] : id;
   }
 
   function param(search, name) {
@@ -55,18 +62,19 @@
   // Top-level names that are the site's own pages and folders, so never a channel's link.
   const RESERVED = ['404', 'api', 'css', 'health', 'img', 'index', 'js', 'media', 'my-channels', 'watch'];
 
-  // A channel's own link, /<id>: on sitback.tv a page there (public/<id>.html) gives link previews the channel's
-  // name, blurb and picture, then sends the browser on to /?ch=<id>. '' for an id that can't have one.
+  // A channel's own link, /<id>: its watch page. On sitback.tv the page there (public/<id>.html) also gives link previews
+  // the channel's name, blurb and picture. '' for an id that can't have one.
   function channelPath(id) {
     return /^[a-z0-9][a-z0-9-]{0,39}$/.test(id || '') && RESERVED.indexOf(id) < 0 ? `/${id}` : '';
   }
 
-  // A link to the guide as the viewer left it: the channel picked (its own link, else ch), the airing if it's a later one
-  // (at: its start, to the minute in UTC), the genre filter unless it's All, and the tag of the link they came in on (ref).
+  // A link to the guide as the viewer left it: the channel picked (ch; its own link, /<id>, is its watch page), the airing
+  // if it's a later one (at: its start, to the minute in UTC), the genre filter unless it's All, and the tag of the link
+  // they came in on (ref).
   function guideUrl(pick) {
     const parts = [];
-    const path = channelPath(pick.channel) || '/';
-    if (pick.channel && path === '/') parts.push(`ch=${encodeURIComponent(pick.channel)}`);
+    const path = '/';
+    if (pick.channel) parts.push(`ch=${encodeURIComponent(pick.channel)}`);
     if (pick.at) parts.push(`at=${new Date(pick.at).toISOString().slice(0, 16)}Z`);
     if (pick.genre && pick.genre !== 'All') parts.push(`genre=${encodeURIComponent(pick.genre)}`);
     if (pick.ref) parts.push(`ref=${encodeURIComponent(pick.ref)}`);
@@ -88,5 +96,5 @@
     return { channel, at: Number.isFinite(at) ? at : null, genre: param(search, 'genre') };
   }
 
-  return { RAILWAY, base, resolve, channels, watchUrl, watchedId, channelPath, guideUrl, guidePick, linkRef };
+  return { RAILWAY, ALIASES, base, resolve, channels, watchUrl, watchedId, channelPath, guideUrl, guidePick, linkRef };
 });

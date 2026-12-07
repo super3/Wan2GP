@@ -227,15 +227,13 @@ function createApp({ store, token = '', maxUploadBytes = 300e6, persistent = fal
     res.sendFile(path.join(PUBLIC_DIR, 'watch.html'));
   });
 
-  // A channel's own link, /<id> (the guide's address when a channel is picked): on GitHub Pages a page with the channel's
-  // link preview (server/share.js) sends the browser on; here the guide is one redirect away, keeping ?at= and ?genre=.
-  // Those pages (public/<id>.html) are never served from here: their script is inline, which this site's CSP blocks.
+  // A channel's own link, /<id>: its watch page, as on sitback.tv (public/<id>.html there, server/share.js). The channel
+  // must be here, or have such a page.
   const sharePages = new Set(fs.readdirSync(PUBLIC_DIR).map((name) => (/^(.+)\.html$/.exec(name) || [])[1]).filter(Api.channelPath));
   app.get('/:id', (req, res, next) => {
     const id = req.params.id;
     if (!Api.channelPath(id) || !(store.get(id) || sharePages.has(id))) return next();
-    const query = req.originalUrl.split('?')[1];
-    res.redirect(302, `/?ch=${id}${query ? `&${query}` : ''}`);
+    res.sendFile(path.join(PUBLIC_DIR, 'watch.html'));
   });
 
   // The pages, scripts and styles: browsers check for a newer copy on every load (a cheap 304 when nothing changed), so a

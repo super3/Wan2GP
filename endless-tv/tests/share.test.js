@@ -26,27 +26,33 @@ test("a channel's page carries its own title, blurb and picture, escaped", () =>
   expect(meta(sharePage({ id: 'x', name: 'X' }, '/i.jpg'), 'og:description')).toBe('Free and on 24/7: just sit back and watch.');
 });
 
-test("a channel's page sends a browser to the guide with the channel picked, keeping the rest of the link", () => {
+test("a channel's page is the watch page, playing that channel", () => {
   const html = sharePage({ id: 'drift', name: 'Drift', blurb: '' }, '/img/share/drift.jpg');
-  expect(redirectOf(html, 'https://sitback.tv/drift')).toBe('/?ch=drift');
-  expect(redirectOf(html, 'https://sitback.tv/drift?genre=Slow%20TV#x')).toBe('/?ch=drift&genre=Slow%20TV#x');
+  expect(html).toContain('id="watch"');
+  expect(html).toContain('<script src="/js/watch.js');
+  expect(html).not.toMatch(/<script>/);  // no inline script: the Railway app's CSP blocks those
+  expect(html).toContain('<link rel="canonical" href="https://sitback.tv/drift">');
+  expect(Api.watchedId('', '/drift')).toBe('drift');
 });
 
-test('the 404 page sends a channel link without its own page to the guide, and old watch links to the watch page', () => {
+test('the 404 page sends a channel link without its own page, and old watch links, to the watch page', () => {
   const html = fs.readFileSync(path.join(PUBLIC, '404.html'), 'utf8');
-  expect(redirectOf(html, 'https://sitback.tv/new-channel?at=2026-12-01T21:00Z')).toBe('/?ch=new-channel&at=2026-12-01T21:00Z');
+  expect(redirectOf(html, 'https://sitback.tv/new-channel?ref=x')).toBe('/watch?ch=new-channel&ref=x');
   expect(redirectOf(html, 'https://sitback.tv/watch/drift')).toBe('/watch?ch=drift');
   expect(redirectOf(html, 'https://sitback.tv/a/b/c')).toBe('/');
 });
 
-test("every committed channel page links its own picture, and sends the browser to its channel", () => {
+test('every committed channel page links its own picture and plays its channel, aliases included', () => {
   const pages = fs.readdirSync(PUBLIC).map((name) => (/^(.+)\.html$/.exec(name) || [])[1]).filter(Api.channelPath);
-  expect(pages.length).toBeGreaterThan(0);
+  expect(pages).toEqual(expect.arrayContaining(['riverside-news', 'riverside-news2']));
+  const watch = fs.readFileSync(path.join(PUBLIC, 'watch.html'), 'utf8');
   for (const id of pages) {
     const html = fs.readFileSync(path.join(PUBLIC, `${id}.html`), 'utf8');
     expect(meta(html, 'og:url')).toBe(`${SITE}/${id}`);
     const image = new URL(meta(html, 'og:image').replace(/&amp;/g, '&'));
     expect(fs.existsSync(path.join(PUBLIC, image.pathname))).toBe(true);
-    expect(redirectOf(html, `https://sitback.tv/${id}`)).toBe(`/?ch=${id}`);
+    // the same page and scripts as watch.html (run tools/share-pages.js after changing it)
+    expect(html.match(/<script src="[^"]+"><\/script>/g)).toEqual(watch.match(/<script src="[^"]+"><\/script>/g));
+    expect(html.slice(html.indexOf('<body>'))).toBe(watch.slice(watch.indexOf('<body>')));
   }
 });
