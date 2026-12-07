@@ -56,3 +56,8 @@ test('every committed channel page links its own picture and plays its channel, 
     expect(html.slice(html.indexOf('<body>'))).toBe(watch.slice(watch.indexOf('<body>')));
   }
 });
+
+test("a channel's page refuses a watch page without the tags it fills in", () => {
+  expect(() => sharePage({ id: 'drift', name: 'Drift' }, '/i.jpg', '<html><head><title>x</title></head></html>'))
+    .toThrow('watch.html has no description meta tag');
+});
