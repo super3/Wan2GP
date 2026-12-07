@@ -80,7 +80,7 @@ def main():
     cut = (["-ss", str(a.start)] if a.start else []) + (["-t", str(a.duration)] if a.duration else [])
     enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", rate, "-i", "-",
                             *cut, "-i", a.src, "-map", "0:v", "-map", "1:a?", "-c:v", "libx264", "-crf", "16", "-preset", "medium",
-                            "-pix_fmt", "yuv420p", "-c:a", "copy", "-shortest", a.dst], stdin=subprocess.PIPE)
+                            "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", "-shortest", a.dst], stdin=subprocess.PIPE)
     offset, n, t_blend = None, 0, 0.0
     for f in frames(a.src, w, h, extra=cut):
         tb = time.perf_counter()
