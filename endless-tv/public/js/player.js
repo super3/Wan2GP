@@ -25,6 +25,7 @@
       this.active = 0;
       this.poster = document.createElement('img');
       this.poster.alt = '';
+      this.poster.decoding = 'async';
       this.poster.hidden = true;
       container.append(this.poster, ...this.videos);
       document.addEventListener('visibilitychange', () => {
@@ -152,7 +153,7 @@
         }
         return;
       }
-      this.poster.hidden = true;
+      this.showLoadingPoster();  // the channel's still until the first frame is there: on a slow connection, not black
       this.position = position;
       for (const other of this.videos) {  // shown while a clip loads, instead of black
         if (this.channel.poster) other.poster = this.channel.poster;
@@ -207,6 +208,27 @@
       this.play(video);
       video.classList.add('on');
       for (const other of this.videos) if (other !== video) other.classList.remove('on');
+      this.poster.hidden = true;
+    }
+
+    // The videos stay see-through (opacity 0) until a clip's frame is ready, which on a slow connection takes seconds:
+    // the channel's poster shows under them meanwhile. show() hides it again.
+    showLoadingPoster() {
+      const src = this.channel && this.channel.poster;
+      if (!src) {
+        this.poster.hidden = true;
+      } else if (this.poster.getAttribute('src') === src && this.poster.complete) {
+        this.poster.hidden = false;
+      } else {
+        // hidden until this channel's still has loaded, so another channel's still never shows in the meantime
+        this.poster.hidden = true;
+        this.poster.onload = () => {
+          if (this.poster.getAttribute('src') === src && !this.videos.some((video) => video.classList.contains('on'))) {
+            this.poster.hidden = false;
+          }
+        };
+        this.poster.src = src;
+      }
     }
 
     preloadNext() {
@@ -264,12 +286,7 @@
 
     showPoster() {
       this.position = null;
-      if (this.channel && this.channel.poster) {
-        this.poster.src = this.channel.poster;
-        this.poster.hidden = false;
-      } else {
-        this.poster.hidden = true;
-      }
+      this.showLoadingPoster();
       this.onClip(null);
     }
   }
