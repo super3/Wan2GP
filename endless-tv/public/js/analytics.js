@@ -19,15 +19,27 @@
 //                   channel, seconds, withSound, page   (watchtime.js: on the guide's player and the watch page)
 //   playback-refused  the browser refused to start a clip: kind 'sound' (it plays muted instead) or 'play' (nothing
 //                   plays until a tap)   page, channel, kind   (player.js)
+//   first-frame     the page's first video frame is on screen (a slow connection shows the channel's still until then)
+//                   page, channel, ms (since the page began loading), loadMs (since the player began loading the clip),
+//                   background (the tab was hidden meanwhile), net (the browser's connection rating, Chromium only)
+//   no-first-frame  the viewer left or hid the tab before the first frame   page, channel, ms, net   (player.js)
 //   my-channels     the header's My channels link   from
 //   waitlist-open   the header's Join waitlist button   from
 //   waitlist-join   the waitlist form sent to Clerk   ok (true / false)
 //   my-channels-example   an example channel on My channels   channel
 window.Analytics = {
+  // Events from before Umami's script has loaded (a fast first frame can beat it) wait in `queue` until it has.
+  queue: [],
   track: function (name, data) {
     try {
       if (window.umami && typeof window.umami.track === 'function') window.umami.track(name, data);
+      else if (Analytics.queue.length < 20) Analytics.queue.push([name, data]);
     } catch (error) {}  // analytics never gets in the way of watching
+  },
+  // The connection as the browser rates it (Chromium only: '4g', '3g', ...), for the first-frame events.
+  net: function () {
+    var c = navigator.connection;
+    return (c && c.effectiveType) || 'unknown';
   },
 };
 
@@ -37,5 +49,9 @@ window.Analytics = {
   script.defer = true;
   script.src = 'https://cloud.umami.is/script.js';
   script.setAttribute('data-website-id', '87715239-8207-42e5-991b-a389f71da07f');
+  script.onload = function () {
+    var waiting = Analytics.queue.splice(0);
+    for (var i = 0; i < waiting.length; i++) Analytics.track(waiting[i][0], waiting[i][1]);
+  };
   document.head.appendChild(script);
 })();

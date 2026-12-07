@@ -307,7 +307,12 @@
     renderHero();
   }
 
-  state.player = new LivePlayer($('player'), { muted: state.muted, onClip: renderNowPlaying, onRefused: refused });
+  state.player = new LivePlayer($('player'), {
+    muted: state.muted, onClip: renderNowPlaying, onRefused: refused,
+    // time to first frame, for every visit (slow connections wait seconds on the channel's still)
+    onFirstFrame: ({ ms, loadMs, background }) => Analytics.track('first-frame', { page: 'guide', channel: state.hero && state.hero.channel, ms, loadMs, background, net: Analytics.net() }),
+    onNoFrame: ({ ms }) => Analytics.track('no-first-frame', { page: 'guide', channel: state.hero && state.hero.channel, ms, net: Analytics.net() }),
+  });
   // time watched in the guide's own player, while a channel plays there and the page is in view (watchtime.js)
   state.timer = new Watchtime.WatchTimer('guide', (name, data) => Analytics.track(name, data));
   Watchtime.attach(state.timer, window, { playing: () => state.player.playing, sound: () => !state.muted }, 5);

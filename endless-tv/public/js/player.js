@@ -12,8 +12,28 @@
   class LivePlayer {
     // onRefused(kind): the browser refused to start a clip. 'sound': it plays on muted, so the page offers sound again.
     // 'play': nothing plays (an in-app browser that autoplays nothing) until a tap calls unlock().
-    constructor(container, { muted = true, skew = 0, onClip = () => {}, onRefused = () => {} } = {}) {
+    // onFirstFrame({ ms, loadMs, background }): the page's first frame is on screen, ms after the page began loading and
+    // loadMs after this player started loading its clip; background: the tab was hidden at some point before (the wait
+    // then includes time nobody was looking). onNoFrame({ ms }): the viewer left or hid the tab before any frame showed.
+    constructor(container, { muted = true, skew = 0, onClip = () => {}, onRefused = () => {}, onFirstFrame = () => {}, onNoFrame = () => {} } = {}) {
       this.container = container;
+      this.onFirstFrame = onFirstFrame;
+      this.framed = false;
+      this.loadStarted = null;
+      this.wasHidden = document.hidden;  // opened in a background tab: the wait includes time nobody was looking
+      const left = () => {
+        if (!this.framed && this.loadStarted !== null && !this.wasHidden) {
+          this.framed = true;  // once
+          onNoFrame({ ms: Math.round(performance.now()) });
+        }
+      };
+      window.addEventListener('pagehide', left);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          left();
+          this.wasHidden = true;
+        }
+      });
       this.skew = skew;
       this.muted = muted;
       this.onClip = onClip;
@@ -154,6 +174,7 @@
         return;
       }
       this.showLoadingPoster();  // the channel's still until the first frame is there: on a slow connection, not black
+      if (this.loadStarted === null) this.loadStarted = performance.now();
       this.position = position;
       for (const other of this.videos) {  // shown while a clip loads, instead of black
         if (this.channel.poster) other.poster = this.channel.poster;
@@ -209,6 +230,11 @@
       video.classList.add('on');
       for (const other of this.videos) if (other !== video) other.classList.remove('on');
       this.poster.hidden = true;
+      if (!this.framed) {
+        this.framed = true;
+        const now = performance.now();
+        this.onFirstFrame({ ms: Math.round(now), loadMs: Math.round(now - this.loadStarted), background: this.wasHidden });
+      }
     }
 
     // The videos stay see-through (opacity 0) until a clip's frame is ready, which on a slow connection takes seconds:

@@ -87,7 +87,12 @@
   }
 
   async function start() {
-    player = new LivePlayer($('player'), { muted: state.muted, onClip: renderInfo, onRefused: refused });
+    player = new LivePlayer($('player'), {
+      muted: state.muted, onClip: renderInfo, onRefused: refused,
+      // time to first frame, for every visit (slow connections wait seconds on the channel's still)
+      onFirstFrame: ({ ms, loadMs, background }) => Analytics.track('first-frame', { page: 'watch', channel: channel() && channel().id, ms, loadMs, background, net: Analytics.net() }),
+      onNoFrame: ({ ms }) => Analytics.track('no-first-frame', { page: 'watch', channel: channel() && channel().id, ms, net: Analytics.net() }),
+    });
     renderSound();
     await load();
     const wanted = Api.watchedId(location.search, location.pathname);
