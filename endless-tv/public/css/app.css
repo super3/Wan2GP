@@ -112,7 +112,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid #FFFFFF; outline-offs
 
 /* watch page */
 .watch { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: #000; overflow: hidden; }
-.watch .player video { object-fit: contain; }
+.watch .player video, .watch .player img { object-fit: contain; }
 .bar { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 14px; padding: 18px 24px; z-index: 4; transition: opacity 0.3s; }
 .bar.top-bar { top: 0; background: linear-gradient(rgba(0, 0, 0, 0.7), transparent); }
 .bar.bottom-bar { bottom: 0; background: linear-gradient(transparent, rgba(0, 0, 0, 0.75)); }
