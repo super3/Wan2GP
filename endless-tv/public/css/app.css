@@ -53,7 +53,20 @@ button:focus-visible, a:focus-visible { outline: 2px solid #FFFFFF; outline-offs
 .screen-box:-webkit-full-screen .screen { height: 100%; padding-top: 0; aspect-ratio: auto; border-radius: 0; pointer-events: none; }
 .screen-box:fullscreen .player video, .screen-box:fullscreen .player img { object-fit: contain; }
 .screen-box:-webkit-full-screen .player video, .screen-box:-webkit-full-screen .player img { object-fit: contain; }
-@media (hover: none) { .mute { opacity: 1; } }  /* touch screens have no hover */
+/* the volume bar: a thin line with a white fill to the level (--fill, set by the page) in a 24px-tall hit area. Each
+   browser's parts get their own rules (a browser drops a whole rule naming a part it lacks). */
+.volume { -webkit-appearance: none; appearance: none; width: 96px; height: 24px; margin: 0; padding: 0; background: transparent; cursor: pointer; --fill: 100%; }
+.volume[hidden] { display: none; }
+.volume:focus { outline: none; }
+.volume::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(#FFFFFF, #FFFFFF) 0 0 / var(--fill) 100% no-repeat, rgba(255, 255, 255, 0.3); }
+.volume::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(#FFFFFF, #FFFFFF) 0 0 / var(--fill) 100% no-repeat, rgba(255, 255, 255, 0.3); }
+.volume::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; border: none; background: #FFFFFF; }
+.volume::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; border: none; background: #FFFFFF; }
+.volume:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.4); }
+.hero-volume { position: absolute; right: 112px; bottom: 22px; z-index: 4; padding: 0 10px; height: 24px; border-radius: 12px; background: rgba(14, 14, 16, 0.6); opacity: 0; transition: opacity 0.2s ease; box-sizing: content-box; }
+.screen-box:hover .hero-volume { opacity: 1; }
+.hero-volume:focus-visible { opacity: 1; }
+@media (hover: none) { .mute { opacity: 1; } .hero-volume { display: none; } }  /* touch screens have no hover; phones set the volume with their buttons */  /* touch screens have no hover */
 .screen-cover { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 .badge-live { position: absolute; top: 12px; left: 12px; padding: 3px 7px; border-radius: 3px; background: var(--live); color: #FFFFFF; font-size: 12px; font-weight: 800; letter-spacing: 0.04em; z-index: 3; }
 .screen-note { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: rgba(14, 14, 16, 0.72); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 18px; text-align: center; padding: 24px; z-index: 3; }
@@ -120,6 +133,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid #FFFFFF; outline-offs
 .ctl { width: 44px; height: 44px; border-radius: 50%; border: none; background: transparent; color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; text-decoration: none; font-weight: 700; }
 .ctl.wide { width: auto; padding: 0 14px; border-radius: 22px; }
 .ctl:hover { background: rgba(255, 255, 255, 0.12); }
+.bottom-bar .volume { margin-left: -6px; }
+@media (hover: none) and (max-width: 700px) { .bottom-bar .volume { display: none; } }  /* phones: their own volume buttons */
 .bar img { height: 30px; width: auto; }
 .bar .titles { display: flex; flex-direction: column; min-width: 0; }
 .bar .titles strong { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

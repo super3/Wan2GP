@@ -66,7 +66,25 @@
     renderSound();
   }
 
+  // The volume bar: dragging it sets the level, to 0 mutes, and up from 0 turns the sound on (inside the drag, a tap).
+  function setVolume(percent) {
+    if (percent <= 0) {
+      if (!state.muted) setMuted(true);
+      renderSound();
+      return;
+    }
+    const volume = percent / 100;
+    LivePlayer.rememberVolume(volume);
+    player.setVolume(volume);
+    if (state.muted) setMuted(false);
+    else renderSound();
+  }
+
   function renderSound() {
+    const level = state.muted ? 0 : Math.round((player ? player.volume : LivePlayer.rememberedVolume()) * 100);
+    $('volume').value = String(level);
+    $('volume').style.setProperty('--fill', `${level}%`);
+    $('volume').setAttribute('aria-valuetext', state.muted ? 'Muted' : `${level}%`);
     $('muteIcon').setAttribute('d', state.muted ? SOUND_OFF : SOUND_ON);
     $('mute').setAttribute('aria-label', state.muted ? 'Turn on sound' : 'Turn off sound');
     $('unmute').hidden = !state.muted;
@@ -120,6 +138,11 @@
     setMuted(!state.muted);
     trackSound();
   });
+  $('volume').hidden = !LivePlayer.volumeWorks();
+  $('volume').addEventListener('input', () => setVolume(Number($('volume').value)));
+  $('volume').addEventListener('change', () => {
+    Analytics.track('volume', { page: 'watch', channel: channel() && channel().id, level: state.muted ? 0 : Number($('volume').value) });
+  });
   $('chUp').addEventListener('click', () => change(1, 'button'));
   $('chDown').addEventListener('click', () => change(-1, 'button'));
   $('back').addEventListener('click', () => Analytics.track('back-to-guide', { channel: channel() && channel().id }));
@@ -135,6 +158,7 @@
     if (result && result.catch) result.catch(() => {});
   });
   document.addEventListener('keydown', (event) => {
+    if (event.target === $('volume') && /^Arrow/.test(event.key)) return;  // the arrows move the focused volume bar
     if (event.key === 'ArrowUp') change(1, 'key');
     else if (event.key === 'ArrowDown') change(-1, 'key');
     else if (event.key === 'm') {

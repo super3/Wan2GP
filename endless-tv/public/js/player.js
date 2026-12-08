@@ -7,6 +7,7 @@
   // short load between clips, instead of two taking turns.
   const ONE_VIDEO = /SMART-TV|SmartTV|Tizen|Web0S|webOS|NetCast|HbbTV/i.test(navigator.userAgent);
   const SOUND_KEY = 'sitback.sound';
+  const VOLUME_KEY = 'sitback.volume';
   const SEEK_WAIT_MS = 3000;
 
   class LivePlayer {
@@ -36,6 +37,7 @@
       });
       this.skew = skew;
       this.muted = muted;
+      this.volume = LivePlayer.rememberedVolume();
       this.onClip = onClip;
       this.onRefused = onRefused;
       this.stopped = false;
@@ -71,6 +73,31 @@
       } catch (error) {}  // storage blocked: the choice lasts this page
     }
 
+    // The viewer's volume (0.05 to 1), kept across visits (localStorage). Silence is the mute button's job, so a volume of 0
+    // is never kept: dragging the bar to 0 mutes, and turning the sound on again comes back at the level it had.
+    static rememberedVolume() {
+      try {
+        const kept = parseFloat(localStorage.getItem(VOLUME_KEY));
+        return kept >= 0.05 && kept <= 1 ? kept : 1;
+      } catch (error) {
+        return 1;
+      }
+    }
+
+    static rememberVolume(volume) {
+      try {
+        localStorage.setItem(VOLUME_KEY, String(volume));
+      } catch (error) {}
+    }
+
+    // Whether the page can set a video's volume. iPhones and iPads cannot (the hardware buttons set it, and video.volume
+    // always reads 1), so the pages show no volume bar there.
+    static volumeWorks() {
+      const video = document.createElement('video');
+      video.volume = 0.5;
+      return video.volume === 0.5;
+    }
+
     // Whether a clip is playing now (not paused, loading or between clips): what watch time counts.
     get playing() {
       const video = this.videos[this.active];
@@ -80,6 +107,7 @@
     makeVideo() {
       const video = document.createElement('video');
       video.muted = true;
+      video.volume = LivePlayer.rememberedVolume();
       video.playsInline = true;
       video.preload = 'auto';
       video.setAttribute('playsinline', '');
@@ -113,6 +141,11 @@
     setMuted(muted) {
       this.muted = muted;
       this.videos[this.active].muted = muted;
+    }
+
+    setVolume(volume) {
+      this.volume = volume;
+      this.videos.forEach((video) => { video.volume = volume; });
     }
 
     // Call from inside a tap (a sound or channel button), synchronously. Phones let video start with sound only from a
@@ -226,6 +259,7 @@
 
     show(video) {
       video.muted = this.muted;
+      video.volume = this.volume;
       this.play(video);
       video.classList.add('on');
       for (const other of this.videos) if (other !== video) other.classList.remove('on');

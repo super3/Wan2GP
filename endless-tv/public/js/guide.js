@@ -16,7 +16,7 @@
     for (const child of children) node.appendChild(child);
   };
 
-  const state = { channels: [], skew: 0, filter: 'All', selected: null, player: null, muted: !LivePlayer.rememberedSound(), pick: Api.guidePick(location.search, location.pathname), ref: Api.linkRef(location.search) };
+  const state = { channels: [], skew: 0, filter: 'All', selected: null, player: null, muted: !LivePlayer.rememberedSound(), volumeWorks: LivePlayer.volumeWorks(), pick: Api.guidePick(location.search, location.pathname), ref: Api.linkRef(location.search) };
   const now = () => Date.now() + state.skew;
 
   async function load() {
@@ -188,7 +188,26 @@
     renderSound();
   }
 
+  // The volume bar beside it: dragging sets the level, to 0 mutes (as the viewer's own mute), up from 0 turns the sound on.
+  function setVolume(percent) {
+    if (percent <= 0) {
+      state.mutedByViewer = true;
+      if (!state.muted) setMuted(true);
+      renderSound();
+      return;
+    }
+    const volume = percent / 100;
+    LivePlayer.rememberVolume(volume);
+    state.player.setVolume(volume);
+    if (state.muted) setMuted(false);
+    else renderSound();
+  }
+
   function renderSound() {
+    const level = state.muted ? 0 : Math.round((state.player ? state.player.volume : LivePlayer.rememberedVolume()) * 100);
+    $('volume').value = String(level);
+    $('volume').style.setProperty('--fill', `${level}%`);
+    $('volume').setAttribute('aria-valuetext', state.muted ? 'Muted' : `${level}%`);
     $('muteIcon').setAttribute('d', state.muted ? SOUND_OFF : SOUND_ON);
     $('mute').setAttribute('aria-label', state.muted ? 'Turn on sound' : 'Turn off sound');
     // the big button: while the hero plays a channel muted, unless the viewer muted it themselves
@@ -264,6 +283,7 @@
     const cover = $('cover');
     const note = $('screenNote');
     $('mute').hidden = !(live && clips);
+    $('volume').hidden = !(live && clips) || !state.volumeWorks;
     state.heroPlays = Boolean(live && clips);
     renderSound();
     $('fs').hidden = !(live && clips) || !canFullscreen();
@@ -316,6 +336,10 @@
   // time watched in the guide's own player, while a channel plays there and the page is in view (watchtime.js)
   state.timer = new Watchtime.WatchTimer('guide', (name, data) => Analytics.track(name, data));
   Watchtime.attach(state.timer, window, { playing: () => state.player.playing, sound: () => !state.muted }, 5);
+  $('volume').addEventListener('input', () => setVolume(Number($('volume').value)));
+  $('volume').addEventListener('change', () => {
+    Analytics.track('volume', { page: 'guide', channel: state.hero && state.hero.channel, level: state.muted ? 0 : Number($('volume').value) });
+  });
   $('mute').addEventListener('click', () => {
     state.mutedByViewer = !state.muted;  // muting it themselves: the big button stays away
     setMuted(!state.muted);
