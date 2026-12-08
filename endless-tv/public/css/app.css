@@ -63,15 +63,15 @@ button:focus-visible, a:focus-visible { outline: 2px solid #FFFFFF; outline-offs
 .volume::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; border: none; background: #FFFFFF; }
 .volume::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; border: none; background: #FFFFFF; }
 .volume:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.4); }
-/* the sound control: the mute button with the volume bar folded away beside it; pointing at it (or tabbing into it) slides
-   the bar out, as on most video players */
+/* the sound control, as on most video players: bottom left, the speaker (its waves show the level) with the volume bar
+   folded away on its right; pointing at it (or tabbing into it) slides the bar out */
 .sound { display: inline-flex; align-items: center; border-radius: 22px; }
 .sound[hidden] { display: none; }
 .sound .volume { width: 0; opacity: 0; transition: width 0.2s ease, opacity 0.2s ease, margin 0.2s ease; }
-.sound:hover .volume { width: 84px; opacity: 1; margin: 0 6px 0 16px; }
-.sound:focus-within .volume { width: 84px; opacity: 1; margin: 0 6px 0 16px; }  /* own rule: Chromium < 60 lacks :focus-within */
+.sound:hover .volume { width: 84px; opacity: 1; margin: 0 16px 0 4px; }
+.sound:focus-within .volume { width: 84px; opacity: 1; margin: 0 16px 0 4px; }  /* own rule: Chromium < 60 lacks :focus-within */
 .sound-btn { width: 44px; height: 44px; flex: none; border-radius: 50%; border: none; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; }
-.hero-sound { position: absolute; right: 64px; bottom: 12px; z-index: 4; background: rgba(14, 14, 16, 0.6); opacity: 0; transition: opacity 0.2s ease, background 0.2s ease; }
+.hero-sound { position: absolute; left: 12px; bottom: 12px; z-index: 4; background: rgba(14, 14, 16, 0.6); opacity: 0; transition: opacity 0.2s ease, background 0.2s ease; }
 .screen-box:hover .hero-sound { opacity: 1; }
 .hero-sound:focus-within { opacity: 1; }
 .hero-sound:hover { background: rgba(14, 14, 16, 0.85); }
@@ -143,8 +143,6 @@ button:focus-visible, a:focus-visible { outline: 2px solid #FFFFFF; outline-offs
 .ctl.wide { width: auto; padding: 0 14px; border-radius: 22px; }
 .ctl:hover { background: rgba(255, 255, 255, 0.12); }
 .bottom-bar .sound:hover { background: rgba(255, 255, 255, 0.08); }
-.bottom-bar .sound:hover .volume { margin: 0 16px 0 4px; }
-.bottom-bar .sound:focus-within .volume { margin: 0 16px 0 4px; }
 .bottom-bar .sound .ctl:hover { background: transparent; }
 .bar img { height: 30px; width: auto; }
 .bar .titles { display: flex; flex-direction: column; min-width: 0; }

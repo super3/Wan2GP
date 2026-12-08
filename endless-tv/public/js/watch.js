@@ -3,6 +3,7 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const SOUND_ON = 'M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12';
+  const SOUND_LOW = 'M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 010 7';  // the speaker shows the level: one wave below half
   const SOUND_OFF = 'M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6';
   const state = { channels: [], index: 0, skew: 0, muted: !LivePlayer.rememberedSound() };  // sound on if turned on earlier this visit
   const now = () => Date.now() + state.skew;
@@ -85,7 +86,7 @@
     $('volume').value = String(level);
     $('volume').style.setProperty('--fill', `${level}%`);
     $('volume').setAttribute('aria-valuetext', state.muted ? 'Muted' : `${level}%`);
-    $('muteIcon').setAttribute('d', state.muted ? SOUND_OFF : SOUND_ON);
+    $('muteIcon').setAttribute('d', state.muted ? SOUND_OFF : level < 50 ? SOUND_LOW : SOUND_ON);
     $('mute').setAttribute('aria-label', state.muted ? 'Turn on sound' : 'Turn off sound');
     $('unmute').hidden = !state.muted;
   }
