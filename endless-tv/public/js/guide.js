@@ -282,7 +282,7 @@
 
     const cover = $('cover');
     const note = $('screenNote');
-    $('mute').hidden = !(live && clips);
+    $('sound').hidden = !(live && clips);
     $('volume').hidden = !(live && clips) || !state.volumeWorks;
     state.heroPlays = Boolean(live && clips);
     renderSound();
