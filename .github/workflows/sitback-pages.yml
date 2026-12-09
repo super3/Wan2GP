@@ -1,0 +1,45 @@
+# sitback.tv: the Endless TV pages (endless-tv/public) on GitHub Pages. The Railway app, deployed from the same branch,
+# is the backend they read the channels and media from. See endless-tv/README.md.
+name: sitback.tv (GitHub Pages)
+
+# Runs on every push to feature/endless-tv (the branch Railway deploys) that changes the pages or this file. The
+# repository's github-pages environment must allow that branch (endless-tv/README.md).
+on:
+  push:
+    branches: [feature/endless-tv]
+    paths:
+      - "endless-tv/public/**"
+      - ".github/workflows/sitback-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  # Build and deploy are separate jobs (as in llmjob), so a failed deploy can be re-run alone without uploading the
+  # github-pages artifact twice.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: endless-tv/public
+
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My channels · SitBack</title>
+<meta name="description" content="Your own SitBack channel: describe what you want to watch, and it stays on air for you. Join the waitlist.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="SitBack">
+<meta property="og:title" content="Your own TV channel · SitBack">
+<meta property="og:description" content="Describe what you want to watch, and SitBack keeps it on air around the clock, just for you. Join the waitlist.">
+<meta property="og:url" content="https://sitback.tv/my-channels">
+<meta property="og:image" content="https://sitback.tv/img/share.jpg?v=3">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="SitBack: TV channels that never end. Riverside News, Laugh Track, Doodle and Drift.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/app.css?v=32">
+</head>
+<body data-page="my-channels">
+<header class="top">
+  <a href="/" class="brand" aria-label="SitBack guide"><span class="brand-word">SitBack</span><span class="brand-tv">TV</span></a>
+  <a class="nav-link" id="myChannels" href="/my-channels" aria-current="page" hidden>My channels</a>
+  <div class="spacer"></div>
+  <a class="nav-link back-link" href="/">Back to guide</a>
+</header>
+
+<main class="mine">
+  <section class="mine-hero" aria-labelledby="mine-title">
+    <div class="mine-copy">
+      <div class="mine-kicker"><span class="eyebrow">MY CHANNELS</span><span class="soon">COMING SOON</span></div>
+      <h1 id="mine-title">Your own channel.<br><span class="accent">Just sit back and watch.</span></h1>
+      <p class="mine-lede">Describe what you want to watch. SitBack makes it and keeps it on air around the clock, just for you.</p>
+
+      <form class="waitlist" id="waitlist" novalidate>
+        <div class="waitlist-row">
+          <label class="sr-only" for="waitlistEmail">Email</label>
+          <input id="waitlistEmail" name="email" type="email" autocomplete="email" placeholder="name@example.com" required>
+          <button class="solid" id="waitlistButton" type="submit">Join the waitlist</button>
+        </div>
+        <span class="waitlist-note" id="waitlistNote">One email when it opens. No spam.</span>
+      </form>
+      <div class="waitlist-done" id="waitlistDone" role="status" hidden>
+        <span class="done-mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span>
+        <span class="done-text"><strong id="doneTitle">You’re on the waitlist</strong><span id="doneBody">We’ll email you when personal channels open. Until then, every channel on SitBack is free to watch.</span></span>
+      </div>
+    </div>
+
+    <figure class="mine-demo" aria-label="An example: one idea typed in becomes a live channel">
+      <div class="idea-card">
+        <span class="idea-label"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ADADB8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"></path></svg>YOUR IDEA</span>
+        <span class="idea-text">A cabin fire on a rainy night, all night long<span class="caret"></span></span>
+      </div>
+      <div class="demo-screen">
+        <video src="/img/cabin-fire.mp4" poster="/img/cabin-fire.jpg" autoplay muted loop playsinline aria-hidden="true"></video>
+        <span class="badge-live demo-live">LIVE</span>
+        <div class="demo-caption">
+          <span class="demo-title"><span class="demo-num">CHANNEL 201 · YOURS</span><strong>Cabin Fire, Rainy Night</strong></span>
+          <span class="demo-air">On air 24/7</span>
+        </div>
+      </div>
+      <svg class="demo-arrow" width="64" height="64" viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="M10 4c0 26 10 40 34 46" stroke="#FF5A36" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="4 6"></path><path d="M38 42l8 8-11 3" stroke="#FF5A36" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+    </figure>
+  </section>
+
+  <section class="mine-ideas" aria-labelledby="ideas-title" id="ideasSection" hidden>
+    <span class="eyebrow">ONE IDEA, ONE CHANNEL</span>
+    <h2 id="ideas-title">Every channel on SitBack started as a sentence</h2>
+    <div class="ideas" id="ideas"></div>
+  </section>
+
+  <section class="mine-steps" aria-label="How it will work">
+    <div class="step"><span class="step-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FF8A6E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"></path></svg></span><span class="step-text"><strong>Describe it</strong><span>A sentence is enough: a mood, a genre, a place, a character.</span></span></div>
+    <div class="step"><span class="step-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FF8A6E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"></path></svg></span><span class="step-text"><strong>SitBack makes it</strong><span>Every scene is generated for your channel, and it never runs out.</span></span></div>
+    <div class="step"><span class="step-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FF8A6E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v11H3zM8 21h8M12 17v4"></path></svg></span><span class="step-text"><strong>Watch anywhere</strong><span>On your TV, laptop or phone, next to the rest of the guide.</span></span></div>
+  </section>
+</main>
+
+<script src="/js/compat.js?v=32"></script>
+<script src="/js/analytics.js?v=32"></script>
+<script src="/js/api.js?v=32"></script>
+<script src="/js/auth.js?v=32"></script>
+<script src="/js/header.js?v=32"></script>
+<script src="/js/my-channels.js?v=32"></script>
+</body>
+</html>
