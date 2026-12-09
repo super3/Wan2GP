@@ -28,7 +28,15 @@ async function main() {
     console.log(`${channel.id}: public/${channel.id}.html`);
     for (const [alias, id] of Object.entries(Api.ALIASES)) {
       if (id !== channel.id) continue;
-      fs.writeFileSync(path.join(PUBLIC, `${alias}.html`), sharePage({ ...channel, id: alias }, image));
+      // a link to one episode (Api.STARTS) previews that episode, with its own picture
+      const episode = Api.STARTS[alias];
+      const own = episode && path.join(PUBLIC, 'img', 'share', `${alias}.jpg`);
+      if (episode && !fs.existsSync(own)) throw new Error(`${alias}: no public/img/share/${alias}.jpg`);
+      const page = episode
+        ? sharePage({ ...channel, id: alias, name: `${episode.name} · ${channel.name}`, blurb: episode.blurb },
+          `/img/share/${alias}.jpg?v=${crypto.createHash('sha1').update(fs.readFileSync(own)).digest('hex').slice(0, 8)}`)
+        : sharePage({ ...channel, id: alias }, image);
+      fs.writeFileSync(path.join(PUBLIC, `${alias}.html`), page);
       console.log(`${channel.id}: public/${alias}.html (alias)`);
     }
   }

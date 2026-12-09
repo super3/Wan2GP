@@ -108,3 +108,16 @@ test('a channel link (/<id>) reads back as that channel, ch winning', () => {
     expect(Api.guidePick('', pathname).channel).toBe('');
   }
 });
+
+test('an episode link plays its channel and names the clip it starts with; other links start nothing', () => {
+  expect(Api.watchedId('', '/littlest-crossing')).toBe('doodle');
+  expect(Api.startOf('', '/littlest-crossing')).toMatchObject({ clip: 'cmwwi23pta09d0f91', name: 'The Littlest Crossing' });
+  expect(Api.startOf('?ref=x', '/littlest-crossing/')).toMatchObject({ clip: 'cmwwi23pta09d0f91' });
+  expect(Api.startOf('?ch=doodle', '/littlest-crossing')).toBeNull();
+  for (const pathname of ['/doodle', '/riverside-news2', '/watch', '', undefined]) expect(Api.startOf('', pathname)).toBeNull();
+  for (const [alias, start] of Object.entries(Api.STARTS)) {
+    expect(Api.ALIASES[alias]).toBeTruthy();
+    expect(Api.channelPath(alias)).toBe(`/${alias}`);
+    expect(start.clip && start.name && start.blurb).toBeTruthy();
+  }
+});

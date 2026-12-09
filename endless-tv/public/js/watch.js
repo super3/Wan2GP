@@ -5,8 +5,8 @@
   const SOUND_ON = 'M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12';
   const SOUND_LOW = 'M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 010 7';  // the speaker shows the level: one wave below half
   const SOUND_OFF = 'M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6';
-  const state = { channels: [], index: 0, skew: 0, muted: !LivePlayer.rememberedSound() };  // sound on if turned on earlier this visit
-  const now = () => Date.now() + state.skew;
+  const state = { channels: [], index: 0, skew: 0, shift: 0, muted: !LivePlayer.rememberedSound() };  // sound on if turned on earlier this visit
+  const now = () => Date.now() + state.skew + state.shift;  // shift: a link to one episode starts it from the top (Api.STARTS)
   let player;
 
   function channel() {
@@ -46,6 +46,8 @@
   function change(step, how) {
     const from = channel() && channel().id;
     player.unlock();
+    state.shift = 0;  // other channels are live as usual
+    player.skew = state.skew;
     tune(state.index + step);
     Analytics.track('channel-change', { from, to: channel() && channel().id, how });
   }
@@ -102,7 +104,7 @@
     const data = await Api.channels(location.hostname, fetch.bind(window));
     state.skew = data.now - Date.now();
     state.channels = data.channels;
-    player.skew = state.skew;
+    player.skew = state.skew + state.shift;
   }
 
   async function start() {
@@ -116,6 +118,12 @@
     await load();
     const wanted = Api.watchedId(location.search, location.pathname);
     const index = state.channels.findIndex((c) => c.id === wanted);
+    const episode = index >= 0 && Api.startOf(location.search, location.pathname);
+    if (episode) {
+      const target = state.channels[index];
+      state.shift = Live.shiftTo(target.clips, episode.clip, Date.now() + state.skew, target.loopStart);
+      player.skew = state.skew + state.shift;
+    }
     tune(index < 0 ? 0 : index, index >= 0);
     setInterval(async () => {  // new clips
       const id = channel() && channel().id;

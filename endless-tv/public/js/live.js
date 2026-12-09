@@ -31,6 +31,19 @@
     return { index, clip: playable[index], offset: Math.min(t, playable[index].duration), clips: playable };
   }
 
+  // How far (ms, 0 up to one loop) to move a viewer's clock ahead so that clip `clipId` is just starting: a link to one
+  // episode (Api.STARTS) plays it from the top and then carries on with the channel. 0 when the clip is not on the channel.
+  function shiftTo(clips, clipId, nowMs, loopStart) {
+    const position = livePosition(clips, nowMs, loopStart);
+    if (!position) return 0;
+    const before = (index) => position.clips.slice(0, index).reduce((sum, clip) => sum + clip.duration, 0);
+    const target = position.clips.findIndex((clip) => clip.id === clipId);
+    if (target < 0) return 0;
+    const total = loopSeconds(position.clips);
+    const ahead = ((before(target) - before(position.index) - position.offset) % total + total) % total;
+    return Math.round((ahead + 0.05) * 1000);  // a hair into the clip, so it is the one playing
+  }
+
   // A channel's schedule, or one program named after the channel when it has none.
   function scheduleOf(channel) {
     const programs = (channel.schedule || []).filter((program) => program.minutes > 0);
@@ -71,5 +84,5 @@
     return ((clip && clip.title) || '').split(':')[0].trim() || 'Untitled';
   }
 
-  return { EPOCH, loopSeconds, livePosition, scheduleOf, airings, onNow, halfHourStart, clipName };
+  return { EPOCH, loopSeconds, livePosition, shiftTo, scheduleOf, airings, onNow, halfHourStart, clipName };
 });

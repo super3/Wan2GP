@@ -42,7 +42,24 @@
 
   // Extra links to a channel's watch page, so the visits from one post count apart (sitback.tv/riverside-news2 is the
   // link in the second Reddit post about Riverside News). tools/share-pages.js writes a page for each.
-  const ALIASES = { 'riverside-news2': 'riverside-news' };
+  const ALIASES = { 'riverside-news2': 'riverside-news', 'littlest-crossing': 'doodle' };
+
+  // Aliases that start one episode from the top, then the channel carries on: the clip's id, and the title and blurb of
+  // the link's preview (its picture is public/img/share/<alias>.jpg).
+  const STARTS = {
+    'littlest-crossing': {
+      clip: 'cmwwi23pta09d0f91',
+      name: 'The Littlest Crossing',
+      blurb: 'A 2-minute cartoon: the proudest crossing guard in town can\'t see past his own chest, so he escorts everyone and everything except the tiny tortoise who needs him.',
+    },
+  };
+
+  // The episode a watch page's link starts with (STARTS), or null. `?ch=` links are plain channel links.
+  function startOf(search, pathname) {
+    if (/[?&]ch=/.test(search || '')) return null;
+    const last = decodeURIComponent((pathname || '').replace(/\/+$/, '').split('/').pop() || '');
+    return Object.prototype.hasOwnProperty.call(STARTS, last) ? STARTS[last] : null;
+  }
 
   // The channel a watch page is for: `?ch=`, else the last part of the path (/<id>, an alias, or /watch/<id> from an
   // older link).
@@ -96,5 +113,5 @@
     return { channel, at: Number.isFinite(at) ? at : null, genre: param(search, 'genre') };
   }
 
-  return { RAILWAY, ALIASES, base, resolve, channels, watchUrl, watchedId, channelPath, guideUrl, guidePick, linkRef };
+  return { RAILWAY, ALIASES, STARTS, startOf, base, resolve, channels, watchUrl, watchedId, channelPath, guideUrl, guidePick, linkRef };
 });

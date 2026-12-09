@@ -103,3 +103,28 @@ describe('schedule', () => {
     expect(new Date(Live.halfHourStart(new Date(2026, 10, 24, 1, 12).getTime())).getMinutes()).toBe(0);
   });
 });
+
+describe('shiftTo', () => {
+  const clips = [{ id: 'a', duration: 10 }, { id: 'b', duration: 20 }, { id: 'c', duration: 30 }];
+  test('moves the clock ahead so the clip is just starting', () => {
+    for (const now of [Live.EPOCH, Live.EPOCH + 12000, Live.EPOCH + 45500, Live.EPOCH + 60000 * 7 + 3000]) {
+      for (const clip of clips) {
+        const shift = Live.shiftTo(clips, clip.id, now);
+        expect(shift).toBeGreaterThanOrEqual(0);
+        expect(shift).toBeLessThanOrEqual(60050);
+        expect(Live.livePosition(clips, now + shift)).toMatchObject({ clip: { id: clip.id } });
+        expect(Live.livePosition(clips, now + shift).offset).toBeCloseTo(0.05, 5);
+      }
+    }
+  });
+  test('counts from a channel\'s own loopStart', () => {
+    const start = Live.EPOCH + 5000;
+    const shift = Live.shiftTo(clips, 'c', start + 1000, start);
+    expect(Live.livePosition(clips, start + 1000 + shift, start)).toMatchObject({ clip: { id: 'c' } });
+  });
+  test('is 0 for a clip not on the channel, or a channel with nothing on', () => {
+    expect(Live.shiftTo(clips, 'zzz', Live.EPOCH)).toBe(0);
+    expect(Live.shiftTo([], 'a', Live.EPOCH)).toBe(0);
+    expect(Live.shiftTo(clips, 'a', Live.EPOCH, Live.EPOCH + 1000)).toBe(0);
+  });
+});
